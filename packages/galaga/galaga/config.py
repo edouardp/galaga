@@ -78,6 +78,61 @@ def _reference(value: Any, source: Path, where: str) -> str:
     return _name(value[1:], source, where)
 
 
+def _blade_recipe(value: Any, source: Path) -> BladeRecipe:
+    setting = _mapping(value, source, "presentation.blades")
+    preset = _name(setting.get("preset"), source, "presentation.blades.preset")
+    if preset not in _BLADE_PRESETS:
+        raise _error(source, "presentation.blades", f"unknown blade preset {preset!r}")
+    nested = _mapping(setting.get("args", {}), source, "presentation.blades.args")
+    inline = {key: value for key, value in setting.items() if key not in {"preset", "args"}}
+    duplicates = set(nested) & set(inline)
+    if duplicates:
+        raise _error(source, "presentation.blades", f"duplicate preset argument(s): {', '.join(sorted(duplicates))}")
+    return BladeRecipe(preset, tuple({**nested, **inline}.items()))
+
+
+def _local_name_recipe(value: Any, source: Path) -> LocalNameRecipe:
+    if value == "from_blades":
+        return LocalNameRecipe(from_blades=True)
+    setting = _mapping(value, source, "presentation.local_names", frozenset({"entries"}))
+    entries = _mapping(setting.get("entries"), source, "presentation.local_names.entries")
+    refs: list[tuple[str, BladeRef]] = []
+    for key, value in entries.items():
+        spec = _mapping(value, source, f"presentation.local_names.entries.{key}", frozenset({"mask", "sign"}))
+        if "mask" not in spec:
+            raise _error(source, "presentation.local_names", "blade reference requires mask")
+        try:
+            refs.append((key, BladeRef(spec["mask"], spec.get("sign", 1))))
+        except (TypeError, ValueError) as error:
+            raise _error(source, f"presentation.local_names.entries.{key}", str(error)) from error
+    return LocalNameRecipe(entries=tuple(refs))
+
+
+def _display_order_recipe(value: Any, source: Path) -> DisplayOrderRecipe:
+    if isinstance(value, str):
+        if value not in {"grade-lexicographic", "bitmap"}:
+            raise _error(source, "presentation.display_order", "unknown display order")
+        return DisplayOrderRecipe(value)
+    if isinstance(value, list):
+        if any(type(mask) is not int for mask in value):
+            raise _error(source, "presentation.display_order", "mask list must contain integers")
+        return DisplayOrderRecipe("explicit", tuple(value))
+    raise _error(source, "presentation.display_order", "expected a named order or mask list")
+
+
+def _display_policy(value: Any, source: Path) -> DisplayPolicy:
+    setting = _mapping(
+        value,
+        source,
+        "presentation.display",
+        frozenset({"content", "target", "zero_tolerance", "coefficient_precision"}),
+    )
+    try:
+        return DisplayPolicy(**setting)
+    except (TypeError, ValueError) as error:
+        raise _error(source, "presentation.display", str(error)) from error
+
+
 def _render_rule(value: Any, source: Path, where: str, fields: frozenset[str]) -> RenderRule:
     if isinstance(value, str):
         try:
@@ -243,91 +298,29 @@ class Settings:
         """Return one named dimension-independent presentation recipe."""
         return self._presentation(name, ())
 
-    def _recipe(self, value: Any, source: Path) -> PresentationRecipe:
-        data = _mapping(value, source, "presentation", _PRESENTATION_FIELDS)
-        blades: BladeRecipe | None = None
-        if "blades" in data:
-            setting = _mapping(data["blades"], source, "presentation.blades")
-            preset = _name(setting.get("preset"), source, "presentation.blades.preset")
-            if preset not in _BLADE_PRESETS:
-                raise _error(source, "presentation.blades", f"unknown blade preset {preset!r}")
-            nested = _mapping(setting.get("args", {}), source, "presentation.blades.args")
-            inline = {key: value for key, value in setting.items() if key not in {"preset", "args"}}
-            duplicates = set(nested) & set(inline)
-            if duplicates:
-                raise _error(
-                    source, "presentation.blades", f"duplicate preset argument(s): {', '.join(sorted(duplicates))}"
-                )
-            blades = BladeRecipe(preset, tuple({**nested, **inline}.items()))
-        notation: Notation | NotationPatch | None = None
-        if "notation" in data:
-            selection = data["notation"]
-            if isinstance(selection, str):
-                notation = self.notation(_reference(selection, source, "presentation.notation"))
-            else:
-                inline = _mapping(selection, source, "presentation.notation", frozenset({"reverse", "rules", "base"}))
-                if "base" in inline:
-                    raise _error(
-                        source, "presentation.notation", "inline notation cannot use base; define a named notation"
-                    )
-                try:
-                    notation = NotationPatch(
-                        reverse=inline.get("reverse"),
-                        rules=self._rules(inline.get("rules", {}), source, "presentation.notation.rules"),
-                    )
-                except (TypeError, ValueError) as error:
-                    raise _error(source, "presentation.notation", str(error)) from error
-        local_names: LocalNameRecipe | None = None
-        if "local_names" in data:
-            selection = data["local_names"]
-            if selection == "from_blades":
-                local_names = LocalNameRecipe(from_blades=True)
-            else:
-                setting = _mapping(selection, source, "presentation.local_names", frozenset({"entries"}))
-                entries = _mapping(setting.get("entries"), source, "presentation.local_names.entries")
-                refs: list[tuple[str, BladeRef]] = []
-                for key, value in entries.items():
-                    spec = _mapping(
-                        value, source, f"presentation.local_names.entries.{key}", frozenset({"mask", "sign"})
-                    )
-                    if "mask" not in spec:
-                        raise _error(source, "presentation.local_names", "blade reference requires mask")
-                    try:
-                        refs.append((key, BladeRef(spec["mask"], spec.get("sign", 1))))
-                    except (TypeError, ValueError) as error:
-                        raise _error(source, f"presentation.local_names.entries.{key}", str(error)) from error
-                local_names = LocalNameRecipe(entries=tuple(refs))
-        order: DisplayOrderRecipe | None = None
-        if "display_order" in data:
-            selection = data["display_order"]
-            if isinstance(selection, str):
-                if selection not in {"grade-lexicographic", "bitmap"}:
-                    raise _error(source, "presentation.display_order", "unknown display order")
-                order = DisplayOrderRecipe(selection)
-            elif isinstance(selection, list):
-                if any(type(mask) is not int for mask in selection):
-                    raise _error(source, "presentation.display_order", "mask list must contain integers")
-                order = DisplayOrderRecipe("explicit", tuple(selection))
-            else:
-                raise _error(source, "presentation.display_order", "expected a named order or mask list")
-        display: DisplayPolicy | None = None
-        if "display" in data:
-            setting = _mapping(
-                data["display"],
-                source,
-                "presentation.display",
-                frozenset({"content", "target", "zero_tolerance", "coefficient_precision"}),
+    def _recipe_notation(self, value: Any, source: Path) -> Notation | NotationPatch:
+        if isinstance(value, str):
+            return self.notation(_reference(value, source, "presentation.notation"))
+        inline = _mapping(value, source, "presentation.notation", frozenset({"reverse", "rules", "base"}))
+        if "base" in inline:
+            raise _error(source, "presentation.notation", "inline notation cannot use base; define a named notation")
+        try:
+            return NotationPatch(
+                reverse=inline.get("reverse"),
+                rules=self._rules(inline.get("rules", {}), source, "presentation.notation.rules"),
             )
-            try:
-                display = DisplayPolicy(**setting)
-            except (TypeError, ValueError) as error:
-                raise _error(source, "presentation.display", str(error)) from error
+        except (TypeError, ValueError) as error:
+            raise _error(source, "presentation.notation", str(error)) from error
+
+    def _recipe(self, value: Any, source: Path) -> PresentationRecipe:
+        """Parse each supplied component without filling in absent preferences."""
+        data = _mapping(value, source, "presentation", _PRESENTATION_FIELDS)
         return PresentationRecipe(
-            blades=blades,
-            notation=notation,
-            local_names=local_names,
-            display_order=order,
-            display=display,
+            blades=_blade_recipe(data["blades"], source) if "blades" in data else None,
+            notation=self._recipe_notation(data["notation"], source) if "notation" in data else None,
+            local_names=_local_name_recipe(data["local_names"], source) if "local_names" in data else None,
+            display_order=_display_order_recipe(data["display_order"], source) if "display_order" in data else None,
+            display=_display_policy(data["display"], source) if "display" in data else None,
         )
 
     def default_recipe(self) -> PresentationRecipe:

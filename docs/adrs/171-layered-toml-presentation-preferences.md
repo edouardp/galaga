@@ -1,7 +1,7 @@
 ---
 status: accepted
 date: 2026-10-04
-amended: 2026-10-05
+amended: 2026-10-10
 deciders: edouard
 ---
 
@@ -80,6 +80,15 @@ strings. An operation-level string applies to ASCII, Unicode, and LaTeX;
 one under an `ascii`, `unicode`, or `latex` key applies only to that target.
 The complete table form remains available for precedence, argument order,
 and other options outside the shorthand.
+
+### Parser organization
+
+Parse blades, local names, display order, and display policy with separate
+private component parsers. Keep named notation resolution on `Settings`,
+where the reference namespace is available. The recipe assembler validates
+the enclosing table and delegates only supplied fields, preserving absent
+slots as `None`. Component errors retain the source path and field location.
+Parsing helpers neither discover files nor instantiate numeric algebras.
 
 ## Consequences
 

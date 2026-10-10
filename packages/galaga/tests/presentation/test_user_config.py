@@ -432,6 +432,70 @@ pqr = { p = 2, q = 0, r = 0 }
     assert tuple(algebra.locals())[:2] == ("v0", "v1")
 
 
+def test_all_inline_presentation_components_resolve_together(tmp_path):
+    path = _write(
+        tmp_path / "config.toml",
+        """version = 1
+[presentations.article]
+blades = { preset = "indexed", prefix = "v", args = { start = 0 } }
+notation = { reverse = "dagger", rules = { left_hodge_dual = "prefix:star" } }
+local_names = { entries = { u = { mask = 1, sign = -1 }, B = { mask = 3 } } }
+display_order = [3, 2, 1, 0]
+display = { target = "unicode", coefficient_precision = 3 }
+""",
+    )
+    algebra = Algebra(gram=[[2, 0.5], [0.5, -1]], user_config_files=False)
+    original = algebra.presentation
+    recipe = config.load(files=[path]).presentation("article")
+    configured = algebra.with_presentation(recipe)
+
+    assert configured.numeric is algebra.numeric
+    assert algebra.presentation is original
+    assert configured.presentation.blades.label(1).name.ascii == "v0"
+    assert configured.locals()["u"] == -configured.blade(1)
+    assert configured.locals()["B"] == configured.blade(3)
+    assert configured.presentation.display_order.masks == (3, 2, 1, 0)
+    assert configured.presentation.display.target == "unicode"
+    assert configured.presentation.display.coefficient_precision == 3
+    assert configured.presentation.notation.rule("reverse", "latex") == presets.notation.hestenes().rule(
+        "reverse", "latex"
+    )
+    assert configured.presentation.notation.rule("left_hodge_dual", "latex").symbol.latex == r"\star"
+
+
+@pytest.mark.parametrize(
+    "setting, location, message",
+    (
+        ('blades = { preset = "unknown" }', "presentation.blades", "unknown blade preset"),
+        ('blades = { preset = "indexed", args = 2 }', "presentation.blades.args", "expected a mapping"),
+        ('notation = { base = "@other" }', "presentation.notation", "inline notation cannot use base"),
+        ('notation = { reverse = "invalid" }', "presentation.notation", "reverse must be"),
+        ("local_names = { entries = { u = { sign = -1 } } }", "presentation.local_names", "requires mask"),
+        (
+            "local_names = { entries = { u = { mask = 1, sign = 0 } } }",
+            "presentation.local_names.entries.u",
+            "orientation",
+        ),
+        ("display_order = [0, true]", "presentation.display_order", "mask list must contain integers"),
+        ('display_order = "unknown"', "presentation.display_order", "unknown display order"),
+        ("display_order = 2", "presentation.display_order", "expected a named order or mask list"),
+        ("display = { coefficient_precision = 0 }", "presentation.display", "coefficient_precision"),
+    ),
+)
+def test_component_errors_keep_source_and_field_context(tmp_path, setting, location, message):
+    path = _write(tmp_path / "config.toml", f"version = 1\n[presentations.article]\n{setting}\n")
+    with pytest.raises(config.ConfigError) as caught:
+        config.load(files=[path])
+    assert str(path) in str(caught.value)
+    assert f": {location}: " in str(caught.value)
+    assert message in str(caught.value)
+
+
+def test_empty_named_presentation_retains_sparse_slots(tmp_path):
+    path = _write(tmp_path / "config.toml", "version = 1\n[presentations.empty]\n")
+    assert config.load(files=[path]).presentation("empty") == PresentationRecipe()
+
+
 @pytest.mark.parametrize(
     "source, fragment",
     [
