@@ -58,12 +58,23 @@ integration point for a left-regular matrix representation.
 ## Proposed polynomial path
 
 [SPEC-006](../specs/SPEC-006-low-dimensional-multivector-inverse.md) specifies
-a possible Jones inverse path for dimensions up to six, with coefficient
-scaling, scalar-denominator validation, two-sided residual checks, and the
-existing solve retained as fallback. It includes the mathematical derivation,
-reference Python, sources, and acceptance requirements.
+a possible Jones inverse family through dimension eleven. The proposed
+dispatch uses the basis-independent scalar-rescaling formula through six
+for arbitrary symmetric Gram matrices, then an anti-involution/FLS recurrence
+for diagonal stored metrics in dimensions seven through eleven. Odd dimensions
+need a scalar-plus-pseudoscalar clearing step. Coefficient scaling, identity
+validation, and two-sided residual checks precede acceptance; unsupported
+metrics, dimensions, and numerical misses retain the existing solve.
+
+The dimension extension follows the generalized algorithm in Jones's AGACSE
+2026 talk. Its orthogonal-basis sign pattern cannot be applied directly to
+cross terms in an arbitrary Gram matrix. A reported precision loss at twelve
+also prevents treating dimensional extensibility as a float64 accuracy
+guarantee. Sparse fixed-space kernels and orthogonal-frame transport remain
+separate optimization candidates.
 
 The specification is proposed; this ADR's current runtime decision remains
 the left-regular solve. Activating a polynomial path requires measured
 validation and a recorded update to the dispatch decision. Six-dimensional
-inversion is already supported by the baseline.
+inversion and higher-dimensional inversion are already supported by the
+baseline, subject to numerical checks and available resources.
