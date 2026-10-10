@@ -385,28 +385,7 @@ def _operation_tree(
             return _functional_tree(operation_id, operands, parameters)
         if len(arguments) < 2:
             raise ValueError(f"infix notation for {operation_id!r} requires at least two operands")
-        symbol = rule.symbol
-        if symbol is None:  # pragma: no cover - RenderRule validation
-            raise RuntimeError("infix render rule has no symbol")
-        if operation_id == "add" and _is_conventional_addition(rule):
-            return _sum_tree(arguments)
-        if operation_id == "subtract" and _is_conventional_subtraction(rule) and isinstance(arguments[0], Sum):
-            return _difference_from_sum(arguments)
-        operator: Node = Identifier(symbol)
-        if decoration is not None:
-            if rule.parameter_position == "underscript":
-                operator = MathClass(Underset(operator, decoration), "binary")
-            else:
-                operator = Subscript(operator, decoration)
-        children = _flatten_infix(arguments, operation_id, rule)
-        grouped = _group_operands(children, operation_id, rule)
-        return Infix(
-            grouped,
-            operator,
-            precedence=rule.precedence,
-            associativity=rule.associativity,
-            operation_id=operation_id,
-        )
+        return _infix_tree(operation_id, arguments, decoration, rule)
 
     if rule.kind == "juxtaposition":
         if decoration is not None or len(arguments) < 2:
@@ -421,45 +400,10 @@ def _operation_tree(
             operation_id=operation_id,
         )
 
-    if rule.kind == "fraction":
+    if rule.kind in {"fraction", "sandwich", "metric_regressive"}:
         if decoration is not None or len(arguments) != 2:
             return _functional_tree(operation_id, operands, parameters)
-        return Fraction(arguments[0], arguments[1])
-
-    if rule.kind == "sandwich":
-        if decoration is not None or len(arguments) != 2:
-            return _functional_tree(operation_id, operands, parameters)
-        rotor, value = arguments
-        reversed_rotor = Accent(
-            grouped_child(rotor, parent_precedence=Precedence.POSTFIX),
-            Name("~", "\u0303", r"\widetilde"),
-        )
-        return Product(
-            (
-                grouped_child(rotor, parent_precedence=30),
-                grouped_child(value, parent_precedence=30),
-                reversed_rotor,
-            ),
-            precedence=30,
-            operation_id=operation_id,
-        )
-
-    if rule.kind == "metric_regressive":
-        if decoration is not None or len(arguments) != 2:
-            return _functional_tree(operation_id, operands, parameters)
-        dual_symbol = Name("*", "★", "*")
-        undual_symbol = Name("*^-1", "★⁻¹", r"*^{-1}")
-        duals = tuple(
-            Power(grouped_child(argument, parent_precedence=50), Identifier(dual_symbol)) for argument in arguments
-        )
-        joined = Infix(
-            duals,
-            Name("^", "∧", r"\wedge"),
-            precedence=30,
-            associativity="associative",
-            operation_id="outer_product",
-        )
-        return Power(Group(joined), Identifier(undual_symbol))
+        return _binary_tree(operation_id, arguments, rule)
 
     if rule.kind in {"superscript", "subscript"}:
         if decoration is not None:
@@ -472,24 +416,7 @@ def _operation_tree(
             if len(arguments) != 1:
                 return _functional_tree(operation_id, operands, parameters)
             base, script = arguments[0], Identifier(rule.symbol)
-        if rule.kind == "superscript":
-            return Power(
-                grouped_child(
-                    base,
-                    parent_precedence=rule.precedence,
-                    associativity=rule.associativity,
-                    side="left",
-                    operation_id=operation_id,
-                ),
-                grouped_child(
-                    script,
-                    parent_precedence=rule.precedence,
-                    associativity=rule.associativity,
-                    side="right",
-                    operation_id=operation_id,
-                ),
-            )
-        return Subscript(grouped_child(base, parent_precedence=rule.precedence), script)
+        return _script_tree(operation_id, base, script, rule)
 
     if rule.kind == "wrapper":
         opening = rule.opening
@@ -498,23 +425,7 @@ def _operation_tree(
             raise RuntimeError("wrapper render rule has no delimiters")
         if not arguments:
             return _functional_tree(operation_id, operands, parameters)
-        wrapped: Node
-        if len(arguments) == 1:
-            wrapped = Wrapper(
-                arguments[0],
-                opening,
-                closing,
-                scalable=rule.scalable,
-                script_style=rule.script_style,
-            )
-        else:
-            wrapped = Delimited(
-                arguments,
-                opening=opening,
-                closing=closing,
-                separator=Name(", ", ", ", r",\, "),
-                scalable=rule.scalable,
-            )
+        wrapped = _wrapped_tree(arguments, rule, opening, closing)
         return Subscript(wrapped, _compact_script(decoration)) if decoration is not None else wrapped
 
     if rule.kind == "wrapper_fraction":
@@ -536,6 +447,117 @@ def _operation_tree(
     if decoration is not None or len(arguments) != 1:
         return _functional_tree(operation_id, operands, parameters)
     operand = arguments[0]
+    return _unary_tree(operation_id, operand, rule)
+
+
+def _binary_tree(operation_id: str, arguments: tuple[Node, ...], rule: RenderRule) -> Node:
+    """Build the fraction, sandwich, or metric-regressive binary layout."""
+    if rule.kind == "fraction":
+        return Fraction(arguments[0], arguments[1])
+
+    if rule.kind == "sandwich":
+        rotor, value = arguments
+        reversed_rotor = Accent(
+            grouped_child(rotor, parent_precedence=Precedence.POSTFIX),
+            Name("~", "\u0303", r"\widetilde"),
+        )
+        return Product(
+            (
+                grouped_child(rotor, parent_precedence=30),
+                grouped_child(value, parent_precedence=30),
+                reversed_rotor,
+            ),
+            precedence=30,
+            operation_id=operation_id,
+        )
+
+    dual_symbol = Name("*", "★", "*")
+    undual_symbol = Name("*^-1", "★⁻¹", r"*^{-1}")
+    duals = tuple(
+        Power(grouped_child(argument, parent_precedence=50), Identifier(dual_symbol)) for argument in arguments
+    )
+    joined = Infix(
+        duals,
+        Name("^", "∧", r"\wedge"),
+        precedence=30,
+        associativity="associative",
+        operation_id="outer_product",
+    )
+    return Power(Group(joined), Identifier(undual_symbol))
+
+
+def _infix_tree(operation_id: str, arguments: tuple[Node, ...], decoration: Node | None, rule: RenderRule) -> Node:
+    """Build an infix layout after argument and parameter validation."""
+    symbol = rule.symbol
+    if symbol is None:  # pragma: no cover - RenderRule validation
+        raise RuntimeError("infix render rule has no symbol")
+    if operation_id == "add" and _is_conventional_addition(rule):
+        return _sum_tree(arguments)
+    if operation_id == "subtract" and _is_conventional_subtraction(rule) and isinstance(arguments[0], Sum):
+        return _difference_from_sum(arguments)
+    operator: Node = Identifier(symbol)
+    if decoration is not None:
+        if rule.parameter_position == "underscript":
+            operator = MathClass(Underset(operator, decoration), "binary")
+        else:
+            operator = Subscript(operator, decoration)
+    children = _flatten_infix(arguments, operation_id, rule)
+    grouped = _group_operands(children, operation_id, rule)
+    return Infix(
+        grouped,
+        operator,
+        precedence=rule.precedence,
+        associativity=rule.associativity,
+        operation_id=operation_id,
+    )
+
+
+def _script_tree(operation_id: str, base: Node, script: Node, rule: RenderRule) -> Node:
+    """Apply script precedence to the base and, for powers, the exponent."""
+    if rule.kind == "superscript":
+        return Power(
+            grouped_child(
+                base,
+                parent_precedence=rule.precedence,
+                associativity=rule.associativity,
+                side="left",
+                operation_id=operation_id,
+            ),
+            grouped_child(
+                script,
+                parent_precedence=rule.precedence,
+                associativity=rule.associativity,
+                side="right",
+                operation_id=operation_id,
+            ),
+        )
+    return Subscript(grouped_child(base, parent_precedence=rule.precedence), script)
+
+
+def _wrapped_tree(arguments: tuple[Node, ...], rule: RenderRule, opening: Name, closing: Name) -> Node:
+    """Use the same delimiters for single operands and argument lists."""
+    wrapped: Node
+    if len(arguments) == 1:
+        wrapped = Wrapper(
+            arguments[0],
+            opening,
+            closing,
+            scalable=rule.scalable,
+            script_style=rule.script_style,
+        )
+    else:
+        wrapped = Delimited(
+            arguments,
+            opening=opening,
+            closing=closing,
+            separator=Name(", ", ", ", r",\, "),
+            scalable=rule.scalable,
+        )
+    return wrapped
+
+
+def _unary_tree(operation_id: str, operand: Node, rule: RenderRule) -> Node:
+    """Construct unary notation without changing expression provenance."""
     if rule.kind == "unit_fraction":
         # A definition-shaped display of unit(x), not new expression provenance
         # or a numeric norm evaluation. Reuse the same semantic operand twice.

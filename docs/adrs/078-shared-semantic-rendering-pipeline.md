@@ -1,6 +1,7 @@
 ---
 status: accepted
 date: 2026-07-19
+amended: 2026-10-10
 deciders: edouard
 ---
 
@@ -148,6 +149,16 @@ renderers. The LaTeX emitter renders fractions in `Power` exponents and
 script-style wrapper bodies with an inline slash, retaining full fraction bars
 elsewhere. It groups a compact fraction when adjacent script factors would
 otherwise make its scope ambiguous.
+
+Keep operation argument validation and functional fallback decisions in the
+builder's dispatcher. Delegate infix, binary, script, wrapper, and unary layouts
+to focused private helpers. Binary fraction, sandwich, and metric-regressive
+layouts share their arity and unsupported-decoration guard. Group, wrapper,
+and sequence emission share one delimiter helper for sizing and LaTeX command
+separation. Power and subscript emission share script spelling and base
+protection while retaining exponent-specific fraction layout; recursive
+emission still carries fraction context unchanged.
+These helpers do not add a second operation registry or an evaluation path.
 
 `galaga.display` independently resolves content (`name`, `expr`, `value`,
 `full`, or automatic policy) and target (`ascii`, `unicode`, or `latex`).

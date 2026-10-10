@@ -155,11 +155,53 @@ def test_compact_calls_and_fraction_bars_own_their_target_specific_grouping() ->
     assert emit(fraction, "ascii") == "(a + b) / 3"
 
 
+@pytest.mark.parametrize("sequence", (False, True), ids=("wrapper", "sequence"))
+@pytest.mark.parametrize("target", ("ascii", "unicode", "latex"))
+@pytest.mark.parametrize("scalable", (False, True), ids=("compact", "scalable"))
+@pytest.mark.parametrize(
+    "opening, closing, plain, compact, scaled",
+    (
+        (Name("(", "(", "("), Name(")", ")", ")"), "(x)", "({x})", r"\left({x}\right)"),
+        (
+            Name("|", "|", r"\lvert"),
+            Name("|", "|", r"\rvert"),
+            "|x|",
+            r"\lvert{x}\rvert",
+            r"\left\lvert {x} \right\rvert",
+        ),
+        (Name("<", "⟨", r"\langle"), Name("]", "]", "]"), None, r"\langle{x}]", r"\left\langle {x}\right]"),
+    ),
+)
+def test_wrapper_and_sequence_delimiters_share_target_and_sizing_rules(
+    sequence, target, scalable, opening, closing, plain, compact, scaled
+):
+    body = Identifier(Name("x", "x", "{x}"))
+    node = (
+        Delimited((body,), opening=opening, closing=closing, scalable=scalable)
+        if sequence
+        else Wrapper(body, opening, closing, scalable=scalable)
+    )
+    expected = scaled if scalable else compact
+    if target != "latex":
+        expected = plain if plain is not None else ("<x]" if target == "ascii" else "⟨x]")
+    assert emit(node, target) == expected
+
+
 def test_latex_fractions_are_inline_only_inside_superscripts() -> None:
     fraction = Fraction(Identifier("theta"), Literal(2))
 
     assert emit(fraction, "latex") == r"\frac{theta}{2}"
     assert emit(Power(Identifier("e"), fraction), "latex") == r"e^{theta/2}"
+
+
+def test_script_fraction_context_is_inherited_without_changing_later_renders() -> None:
+    fraction = Fraction(Identifier("a"), Identifier("b"))
+    subscript = Subscript(Identifier("x"), fraction)
+
+    assert emit(subscript, "latex") == r"x_{\frac{a}{b}}"
+    assert emit(Power(Identifier("x"), fraction), "latex") == r"x^{a/b}"
+    assert emit(Power(Identifier("z"), subscript), "latex") == r"z^{x_{a/b}}"
+    assert emit(subscript, "latex") == r"x_{\frac{a}{b}}"
 
 
 def test_latex_groups_an_inline_fraction_that_is_one_factor_in_an_exponent() -> None:

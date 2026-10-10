@@ -99,6 +99,24 @@ def test_default_call_rules_build_semantic_layout_nodes() -> None:
     assert reverse.body == Identifier("x")
 
 
+@pytest.mark.parametrize("kind", ("fraction", "sandwich", "metric_regressive"))
+def test_binary_layout_falls_back_without_losing_unary_operands(kind):
+    notation = Notation.default().with_rule("reverse", RenderRule(kind))
+    presentation = default_presentation(2).with_notation(notation)
+    expression = Call("reverse", (Symbol("R"),))
+    assert expression_tree(expression, presentation) == RenderCall("reverse", (Identifier("R"),))
+
+
+@pytest.mark.parametrize("kind", ("fraction", "sandwich", "metric_regressive"))
+def test_binary_layout_fallback_retains_a_parameter_it_cannot_decorate(kind):
+    notation = Notation.default().with_rule("transwedge", RenderRule(kind, parameter="order"))
+    presentation = default_presentation(2).with_notation(notation)
+    expression = Call("transwedge", (Symbol("A"), Symbol("B")), {"order": 2})
+    assert expression_tree(expression, presentation) == RenderCall(
+        "transwedge", (Identifier("A"), Identifier("B"), Literal(2))
+    )
+
+
 def test_expression_tree_applies_conservative_display_identities_without_mutating_provenance() -> None:
     expression = Call(
         "add",

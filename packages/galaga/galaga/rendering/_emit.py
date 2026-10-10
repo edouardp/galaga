@@ -87,7 +87,7 @@ def _emit(node: Node, target: str, *, compact_fractions: bool = False) -> str:
         return _escape_text(node.value, target)
     if isinstance(node, Group):
         body = _emit(node.body, target, compact_fractions=compact_fractions)
-        return rf"\left({body}\right)" if target == "latex" else f"({body})"
+        return _delimit(body, "(", ")", target, scalable=True)
     if isinstance(node, Sum):
         rendered: list[str] = []
         for index, term in enumerate(node.terms):
@@ -123,40 +123,8 @@ def _emit(node: Node, target: str, *, compact_fractions: bool = False) -> str:
             denominator = rf"\left({denominator}\right)" if target == "latex" else f"({denominator})"
         separator = "/" if target == "latex" else " / "
         return f"{numerator}{separator}{denominator}"
-    if isinstance(node, Power):
-        base = _emit(node.base, target, compact_fractions=compact_fractions)
-        exponent = _emit(
-            node.exponent,
-            target,
-            compact_fractions=target == "latex" or compact_fractions,
-        )
-        if target == "latex":
-            base = _latex_script_base(node.base, base, "^")
-            if re.fullmatch(r"[A-Za-z0-9*]", exponent):
-                return f"{base}^{exponent}"
-            return rf"{base}^{{{exponent}}}"
-        if target == "unicode":
-            compact = _unicode_script(exponent, superscript=True)
-            if compact is not None:
-                return f"{base}{compact}"
-            if exponent in _POSITIONAL_MARKERS:
-                return f"{base}^{exponent}"
-            return f"{base}^({exponent})"
-        return f"{base}^{exponent}"
-    if isinstance(node, Subscript):
-        base = _emit(node.base, target, compact_fractions=compact_fractions)
-        subscript = _emit(node.subscript, target, compact_fractions=compact_fractions)
-        if target == "latex":
-            base = _latex_script_base(node.base, base, "_")
-            return rf"{base}_{{{subscript}}}"
-        if target == "unicode":
-            compact = _unicode_script(subscript, superscript=False)
-            if compact is not None:
-                return f"{base}{compact}"
-            if subscript in _POSITIONAL_MARKERS:
-                return f"{base}_{subscript}"
-            return f"{base}_[{subscript}]"
-        return f"{base}[{subscript}]"
+    if isinstance(node, (Power, Subscript)):
+        return _script(node, target, compact_fractions=compact_fractions)
     if isinstance(node, Call):
         function = node.function.for_target(target)
         if target == "latex":
@@ -207,21 +175,13 @@ def _emit(node: Node, target: str, *, compact_fractions: bool = False) -> str:
             target,
             compact_fractions=compact_fractions or (target == "latex" and node.script_style),
         )
-        if target == "latex" and node.scalable:
-            opening_space = " " if opening.startswith("\\") else ""
-            closing_space = " " if closing.startswith("\\") else ""
-            return rf"\left{opening}{opening_space}{body}{closing_space}\right{closing}"
-        return f"{opening}{body}{closing}"
+        return _delimit(body, opening, closing, target, scalable=node.scalable)
     if isinstance(node, Delimited):
         opening = node.opening.for_target(target)
         closing = node.closing.for_target(target)
         separator = node.separator.for_target(target)
         items = separator.join(_emit(item, target, compact_fractions=compact_fractions) for item in node.items)
-        if target == "latex" and node.scalable:
-            opening_space = " " if opening.startswith("\\") else ""
-            closing_space = " " if closing.startswith("\\") else ""
-            return rf"\left{opening}{opening_space}{items}{closing_space}\right{closing}"
-        return f"{opening}{items}{closing}"
+        return _delimit(items, opening, closing, target, scalable=node.scalable)
     if isinstance(node, Equality):
         separator = r" \quad = \quad " if target == "latex" else " = "
         # Teaching display omits parts that become identical only after the
@@ -230,6 +190,41 @@ def _emit(node: Node, target: str, *, compact_fractions: bool = False) -> str:
             rendered for _, rendered in _equality_parts(node, target, compact_fractions=compact_fractions)
         )
     raise TypeError(f"unsupported semantic render node {type(node).__name__}")
+
+
+def _script(node: Power | Subscript, target: str, *, compact_fractions: bool) -> str:
+    """Share script spelling while retaining exponent-specific fraction layout."""
+    superscript = isinstance(node, Power)
+    script_node = node.exponent if superscript else node.subscript
+    base = _emit(node.base, target, compact_fractions=compact_fractions)
+    script = _emit(
+        script_node,
+        target,
+        compact_fractions=compact_fractions or (superscript and target == "latex"),
+    )
+    marker = "^" if superscript else "_"
+    if target == "latex":
+        base = _latex_script_base(node.base, base, marker)
+        if superscript and re.fullmatch(r"[A-Za-z0-9*]", script):
+            return f"{base}^{script}"
+        return f"{base}{marker}{{{script}}}"
+    if target == "unicode":
+        compact = _unicode_script(script, superscript=superscript)
+        if compact is not None:
+            return f"{base}{compact}"
+        if script in _POSITIONAL_MARKERS:
+            return f"{base}{marker}{script}"
+        return f"{base}^({script})" if superscript else f"{base}_[{script}]"
+    return f"{base}^{script}" if superscript else f"{base}[{script}]"
+
+
+def _delimit(body: str, opening: str, closing: str, target: str, *, scalable: bool) -> str:
+    """Keep delimiter sizing and LaTeX command boundaries in one place."""
+    if target == "latex" and scalable:
+        opening_space = " " if opening.startswith("\\") else ""
+        closing_space = " " if closing.startswith("\\") else ""
+        return rf"\left{opening}{opening_space}{body}{closing_space}\right{closing}"
+    return f"{opening}{body}{closing}"
 
 
 def _equality_indices(node: Equality, target: str, *, compact_fractions: bool = False) -> tuple[int, ...]:
