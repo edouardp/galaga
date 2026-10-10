@@ -1,6 +1,7 @@
 ---
 status: accepted
 date: 2026-07-19
+amended: 2026-10-10
 deciders: edouard
 ---
 
@@ -90,6 +91,14 @@ with its current numeric value. If every operand is anonymous and untracked,
 dispatch constructs no expression node. Geometric and outer product retain
 binary catalog identity while their variadic facade forms lower to explicit
 left-associated call trees, including an earlier untracked prefix.
+
+Separate operand unwrapping and ownership checks from fixed-call and fold
+evaluation inside the facade. Result wrapping remains at the dispatch boundary.
+The facade multivector owns one private expression-operand selector, shared
+by `with_expr()`, operation dispatch, and geometry models: prefer its semantic
+name, then retained provenance, then a numeric literal. Models do not duplicate
+this selection policy or allocate a temporary wrapper to obtain a literal.
+Anonymous, untracked calls continue to allocate no expression nodes.
 
 Standalone evaluation requires an algebra and an explicit environment for
 symbols. It resolves calls through the operation catalog. Algebra mismatches,

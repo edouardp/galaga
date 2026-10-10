@@ -35,7 +35,7 @@ from ..presentation import (
     default_presentation,
 )
 from ..rendering._emit import _number
-from .catalog import LeftFoldCall, get_operation
+from .catalog import LeftFoldCall, OperationSpec, get_operation
 
 if TYPE_CHECKING:
     from ..display import BilinearFormTable, PresentationTable, WedgeProductTable
@@ -849,10 +849,18 @@ class Multivector:
 
     def with_expr(self, expression: Expr | None = None) -> Multivector:
         """Return a new wrapper with explicit or inferred provenance."""
-        selected = _expression_operand(self) if expression is None else expression
+        selected = self._expression_operand() if expression is None else expression
         if not isinstance(selected, Expr):  # pragma: no cover - defensive narrowing
             raise TypeError("expression must be an Expr")
         return Multivector(self._algebra, self._numeric, name=self._name, expr=selected)
+
+    def _expression_operand(self) -> Expr:
+        """Prefer a semantic name, then saved provenance, then a numeric leaf."""
+        if self.name is not None:
+            return Symbol(self.name)
+        if self.expr is not None:
+            return self.expr
+        return _literal_expression(self)
 
     def without_expr(self) -> Multivector:
         """Return a new wrapper without provenance and with its name unchanged."""
@@ -1246,17 +1254,8 @@ def _literal_expression(value: Multivector) -> Expr:
     return MultivectorLiteral(data)
 
 
-def _expression_operand(value: Multivector) -> Expr:
-    if value.name is not None:
-        return Symbol(value.name)
-    if value.expr is not None:
-        return value.expr
-    return _literal_expression(value)
-
-
-def _invoke(operation_id: str, *args: Any, **kwargs: Any) -> Any:
-    operation = get_operation(operation_id)
-
+def _numeric_operands(args: tuple[Any, ...]) -> tuple[Algebra | None, list[Any], bool]:
+    """Unwrap operands once, checking numeric ownership and provenance."""
     owner: Algebra | None = None
     numeric_args: list[Any] = []
     tracking = False
@@ -1271,50 +1270,83 @@ def _invoke(operation_id: str, *args: Any, **kwargs: Any) -> Any:
         else:
             numeric_args.append(argument)
 
-    if isinstance(operation.call_policy, LeftFoldCall):
-        if kwargs:
-            names = ", ".join(sorted(kwargs))
-            raise TypeError(f"{operation.id} does not accept fold keywords: {names}")
-        if len(args) < operation.call_policy.min_args:
-            raise TypeError(
-                f"{operation.id} expects at least {operation.call_policy.min_args} positional argument, got {len(args)}"
-            )
-        if len(args) == 1 and isinstance(args[0], Multivector):
-            return args[0]
-        result = numeric_args[0]
-        expression: Expr | None = _expression_operand(args[0]) if tracking else None
-        for argument, numeric in zip(args[1:], numeric_args[1:], strict=True):
-            result = operation.evaluate(result, numeric)
-            if expression is not None:
-                if not isinstance(argument, Multivector):
-                    raise TypeError(f"{operation.id} expression operands must be multivectors")
-                expression = Call(operation.id, (expression, _expression_operand(argument)))
-    else:
-        expression = None
-        if tracking:
-            expression_values, parameters = operation.bind_expression_call(tuple(args), kwargs)
-            if any(not isinstance(value, Multivector) for value in expression_values):
+    return owner, numeric_args, tracking
+
+
+def _invoke_fold(
+    operation: OperationSpec,
+    policy: LeftFoldCall,
+    args: tuple[Any, ...],
+    numeric_args: list[Any],
+    kwargs: Mapping[str, Any],
+    *,
+    tracking: bool,
+) -> tuple[Any, Expr | None]:
+    """Evaluate and record the same binary edges in source order."""
+    if kwargs:
+        names = ", ".join(sorted(kwargs))
+        raise TypeError(f"{operation.id} does not accept fold keywords: {names}")
+    if len(args) < policy.min_args:
+        raise TypeError(f"{operation.id} expects at least {policy.min_args} positional argument, got {len(args)}")
+    if len(args) == 1 and isinstance(args[0], Multivector):
+        return args[0], None
+    result = numeric_args[0]
+    expression: Expr | None = args[0]._expression_operand() if tracking else None
+    for argument, numeric in zip(args[1:], numeric_args[1:], strict=True):
+        result = operation.evaluate(result, numeric)
+        if expression is not None:
+            if not isinstance(argument, Multivector):
                 raise TypeError(f"{operation.id} expression operands must be multivectors")
-            expression_arity = operation.expression_arity
-            if expression_arity is None:  # pragma: no cover - normalized by OperationSpec
-                raise RuntimeError("expression arity was not normalized")
-            result = operation.invoke_expression(tuple(numeric_args[:expression_arity]), parameters)
-            expression = Call(
-                operation.id,
-                tuple(_expression_operand(value) for value in expression_values),
-                parameters,
-            )
-        else:
-            result = operation.invoke(*numeric_args, **kwargs)
+            expression = Call(operation.id, (expression, argument._expression_operand()))
+    return result, expression
+
+
+def _invoke_fixed(
+    operation: OperationSpec,
+    args: tuple[Any, ...],
+    numeric_args: list[Any],
+    kwargs: Mapping[str, Any],
+    *,
+    tracking: bool,
+) -> tuple[Any, Expr | None]:
+    """Normalize tracked parameters before evaluating one catalog call."""
+    expression = None
+    if tracking:
+        expression_values, parameters = operation.bind_expression_call(tuple(args), kwargs)
+        if any(not isinstance(value, Multivector) for value in expression_values):
+            raise TypeError(f"{operation.id} expression operands must be multivectors")
+        expression_arity = operation.expression_arity
+        if expression_arity is None:  # pragma: no cover - normalized by OperationSpec
+            raise RuntimeError("expression arity was not normalized")
+        result = operation.invoke_expression(tuple(numeric_args[:expression_arity]), parameters)
+        expression = Call(
+            operation.id,
+            tuple(value._expression_operand() for value in expression_values),
+            parameters,
+        )
+    else:
+        result = operation.invoke(*numeric_args, **kwargs)
+    return result, expression
+
+
+def _invoke(operation_id: str, *args: Any, **kwargs: Any) -> Any:
+    operation = get_operation(operation_id)
+    owner, numeric_args, tracking = _numeric_operands(args)
+    if isinstance(operation.call_policy, LeftFoldCall):
+        result, expression = _invoke_fold(
+            operation, operation.call_policy, args, numeric_args, kwargs, tracking=tracking
+        )
+    else:
+        result, expression = _invoke_fixed(operation, args, numeric_args, kwargs, tracking=tracking)
     if isinstance(result, core.Multivector):
         if owner is None:
-            raise RuntimeError(f"{operation_id} produced a value without an owner")
+            raise RuntimeError(f"{operation.id} produced a value without an owner")
         return owner._wrap(result, expr=expression)
     if expression is not None and operation.result_kind == "scalar":
         if owner is None:  # pragma: no cover - scalar operations have a multivector operand
-            raise RuntimeError(f"{operation_id} produced a tracked scalar without an owner")
+            raise RuntimeError(f"{operation.id} produced a tracked scalar without an owner")
         if not isinstance(result, Real) or isinstance(result, (bool, np.bool_)):
-            raise RuntimeError(f"{operation_id} declared a scalar result but produced {type(result).__name__}")
+            raise RuntimeError(f"{operation.id} declared a scalar result but produced {type(result).__name__}")
         return owner.scalar(result, expr=expression)
     return result
 

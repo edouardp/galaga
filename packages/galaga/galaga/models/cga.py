@@ -668,7 +668,7 @@ class ConformalModel(_ConformalBase):
         return result.with_expr(
             Call(
                 operation_id,
-                (self._expression_operand(squared_value),),
+                (squared_value._expression_operand(),),
                 {"atol": atol},
             )
         )

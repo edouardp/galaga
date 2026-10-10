@@ -1,6 +1,7 @@
 ---
 status: accepted
 date: 2026-10-07
+amended: 2026-10-10
 deciders: edouard
 ---
 
@@ -230,7 +231,13 @@ normalized Euclidean block and one orthogonal null vector: approximately
 normalized metrics do not give exactly complementary metric-map projections.
 The conformal base validates its base Gram block, orthogonality, null roles, and
 pairing using actual signed role vectors. CSTA retains its normalized pairing
-of $-1$ and physical-unit wrappers. Coordinate grammars and unit policies live
+of $-1$ and physical-unit wrappers. Both metric validators obtain their role
+Gram matrix through one root helper using actual scalar products. Shared
+finite-real and nonnegative-tolerance validators also serve RGA; coordinate
+grammars retain their model-specific errors and accepted forms. Expression
+operand selection is delegated to the facade multivector as specified in
+[ADR-077](077-optional-expression-provenance.md).
+Coordinate grammars and unit policies live
 in concrete `up`/`point` wrappers; they share signed coordinate construction,
 embedding, normalization, role validation, and semantic provenance. Shared
 normalization keeps its weight as a tracked scalar multivector, even though the

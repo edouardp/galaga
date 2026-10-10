@@ -19,6 +19,7 @@ from galaga.facade import (
     sqrt,
     unit,
 )
+from galaga.presentation import Notation
 
 
 def _arguments(operation_id: str, left: Multivector, right: Multivector) -> tuple[tuple[Any, ...], dict[str, Any]]:
@@ -87,9 +88,10 @@ def test_untracked_path_constructs_no_expression_node(monkeypatch: pytest.Monkey
     assert result.expr is None
 
 
-def test_one_numeric_evaluator_call_occurs_per_variadic_binary_edge(monkeypatch: pytest.MonkeyPatch) -> None:
+@pytest.mark.parametrize("tracking", (False, True))
+def test_one_numeric_evaluator_call_occurs_per_variadic_binary_edge(monkeypatch: pytest.MonkeyPatch, tracking) -> None:
     algebra = Algebra(2)
-    x, y = algebra.basis_vectors(expr=True)
+    x, y = algebra.basis_vectors(expr=tracking)
     calls = 0
 
     def evaluate_edge(left: Any, right: Any) -> Any:
@@ -108,7 +110,40 @@ def test_one_numeric_evaluator_call_occurs_per_variadic_binary_edge(monkeypatch:
     result = _numeric._invoke("geometric_product", x, y, x)
 
     assert calls == 2
-    assert isinstance(result.expr, Call)
+    assert isinstance(result.expr, Call) == tracking
+
+
+@pytest.mark.parametrize("tracking", (False, True))
+def test_operation_owner_is_the_first_facade_even_when_presentations_differ(tracking):
+    algebra = Algebra(gram=[[2, 0.5], [0.5, -1]], user_config_files=False)
+    other = algebra.with_notation(Notation.functional())
+    left = algebra.vector((2, -1), expr=tracking)
+    right = other.vector((1, 3), expr=tracking)
+    result = geometric_product(left, right, left)
+
+    assert result.algebra is algebra
+    assert result.numeric == left.numeric * right.numeric * left.numeric
+    if tracking:
+        assert isinstance(result.expr, Call)
+        assert evaluate(result.expr, algebra=algebra) == result
+    else:
+        assert result.expr is None
+
+
+@pytest.mark.parametrize("tracking", (False, True))
+def test_foreign_numeric_ownership_is_rejected_before_evaluation(monkeypatch, tracking):
+    left = Algebra(2, user_config_files=False).blade(1, expr=tracking)
+    right = Algebra(2, user_config_files=False).blade(1, expr=tracking)
+
+    def unexpected_evaluation(*args):
+        raise AssertionError("foreign operands reached numeric evaluation")
+
+    operation = OperationSpec(
+        "geometric_product", 2, unexpected_evaluation, OPERATIONS["geometric_product"].call_policy
+    )
+    monkeypatch.setattr(_numeric, "get_operation", lambda operation_id: operation)
+    with pytest.raises(ValueError, match="different algebras"):
+        geometric_product(left, right)
 
 
 def test_later_tracked_variadic_operand_retains_untracked_prefix() -> None:

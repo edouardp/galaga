@@ -25,7 +25,7 @@ from galaga import (
     squared,
 )
 from galaga.blades import BladeRef
-from galaga.expression import evaluate
+from galaga.expression import Call, MultivectorLiteral, Symbol, evaluate
 from galaga.models import (
     BulkWeightModel,
     ConformalEmbeddingModel,
@@ -302,6 +302,35 @@ def test_conformal_shared_operations_against_algebra_and_expression_replay(cls, 
         assert evaluate(result.expr, algebra=model.algebra).almost_equal(result)
 
 
+@pytest.mark.parametrize(("cls", "preset", "coords"), CASES)
+@pytest.mark.parametrize("state", ("literal", "tracked", "named", "named-tracked"))
+def test_model_and_facade_operands_share_name_and_provenance_priority(cls, preset, coords, state):
+    model = model_for(cls, preset, expr=True)
+    point = model.point(coords, expr=False)
+    expected = MultivectorLiteral(point.data)
+    value = point
+    if state in {"tracked", "named-tracked"}:
+        value = 2 * point.with_expr()
+        expected = Call("scalar_multiply", (expected,), {"scalar": 2})
+    if state in {"named", "named-tracked"}:
+        value = value.named("P")
+        expected = Symbol("P")
+
+    result = model.bulk_part(value)
+    assert isinstance(result.expr, Call)
+    assert result.expr.operands == (expected,)
+    assert evaluate(result.expr, algebra=model.algebra, environment={"P": value}).almost_equal(result)
+
+    facade_result = metric_apply(value)
+    if state == "literal":
+        assert facade_result.expr is None
+    else:
+        assert isinstance(facade_result.expr, Call)
+        assert facade_result.expr.operands == (expected,)
+        assert evaluate(facade_result.expr, algebra=model.algebra, environment={"P": value}) == facade_result
+    assert point.name is None and point.expr is None
+
+
 def test_signed_radius_preserves_the_existing_cga_and_csta_definitions():
     cga = model_for(ConformalModel, presets.cga(), expr=True)
     csta = model_for(ConformalSpacetimeModel, presets.csta(), expr=True)
@@ -350,6 +379,27 @@ def test_signed_and_reordered_roles_derive_behavior_from_the_metric(cls, preset,
         assert float(squared(point)) == pytest.approx(0, abs=1e-12)
     else:
         assert model.bulk_part(point) + model.weight_part(point) == point
+
+
+@pytest.mark.parametrize(("cls", "preset", "coords"), CASES)
+def test_model_metric_validation_rejects_cross_terms_with_unchanged_vector_squares(cls, preset, coords):
+    config = preset.build()
+    ordinary = Algebra(config=config, user_config_files=False)
+    roles = dict(config.model.roles)
+    names = ("time", "space_1") if cls is ConformalSpacetimeModel else ("euclidean_1", "euclidean_2")
+    left, right = (roles[name] for name in names)
+    i, j = left.mask.bit_length() - 1, right.mask.bit_length() - 1
+    gram = ordinary.gram.copy()
+    gram[i, j] = gram[j, i] = 0.25 * left.orientation * right.orientation
+    revised = replace(config, definition=AlgebraDefinition(gram=gram))
+    altered = Algebra(config=revised, user_config_files=False)
+
+    # Checking basis squares alone would miss this incompatible role pairing.
+    np.testing.assert_array_equal(np.diag(altered.gram), np.diag(ordinary.gram))
+    assert float(scalar_product(ordinary.blade(left), ordinary.blade(right))) == 0
+    assert float(scalar_product(altered.blade(left), altered.blade(right))) == 0.25
+    with pytest.raises(ValueError, match="Gram block|normalized Euclidean block"):
+        cls(altered)
 
 
 def test_models_reject_bare_matching_metrics_and_wrong_metadata():

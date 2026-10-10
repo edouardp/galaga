@@ -31,7 +31,8 @@ from ..facade import (
     right_hodge_dual,
     right_weight_dual,
 )
-from ._base import _ProjectiveBase, ordered_euclidean_roles
+from ._base import _ProjectiveBase, _require_nonnegative_tolerance, ordered_euclidean_roles
+from ._base import finite_real as _finite_real
 from ._classification import classify_projective
 from .classification import ObjectClassification
 
@@ -538,24 +539,8 @@ def _coordinates(value: Iterable[Real], *, expected: int) -> tuple[float, ...]:
     return tuple(_finite_real(coordinate, name="Euclidean coordinate") for coordinate in coordinates)
 
 
-def _finite_real(value: Real | float, *, name: str) -> float:
-    if not isinstance(value, Real) or isinstance(value, (bool, np.bool_)):
-        raise TypeError(f"{name} must be a real number")
-    result = float(value)
-    if not math.isfinite(result):
-        raise ValueError(f"{name} must be finite")
-    return result
-
-
 def _is_vector_ref(ref: BladeRef) -> bool:
     return isinstance(ref, BladeRef) and ref.mask > 0 and ref.mask.bit_count() == 1
-
-
-def _require_nonnegative_tolerance(value: object) -> None:
-    if not isinstance(value, Real) or isinstance(value, (bool, np.bool_)):
-        raise TypeError("atol must be a real number")
-    if not math.isfinite(float(value)) or float(value) < 0:
-        raise ValueError("atol must be finite and non-negative")
 
 
 __all__ = ["RigidModel"]

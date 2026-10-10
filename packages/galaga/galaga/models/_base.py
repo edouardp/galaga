@@ -10,7 +10,7 @@ from typing import Literal, TypedDict, Unpack
 import numpy as np
 
 from ..blades import BladeRef
-from ..expression import Call, Expr, Symbol
+from ..expression import Call, Expr
 from ..facade import (
     Algebra,
     Multivector,
@@ -129,20 +129,15 @@ class _GeometryModel:
         if len(refs) != self.algebra.n or {ref.mask for ref in refs} != {1 << i for i in range(self.algebra.n)}:
             raise ValueError("model roles must identify every basis vector exactly once")
 
+    def _role_gram(self, refs: tuple[BladeRef, ...]) -> np.ndarray:
+        """Derive the Gram matrix in the model's signed semantic frame."""
+        self._validate_vector_roles(refs)
+        vectors = tuple(self.algebra.blade(ref, expr=False) for ref in refs)
+        return np.array([[float(scalar_product(a, b)) for b in vectors] for a in vectors])
+
     @staticmethod
     def _role(ref: BladeRef) -> tuple[int, int]:
         return ref.mask, ref.orientation
-
-    @staticmethod
-    def _expression_operand(value: Multivector) -> Expr:
-        if value.name is not None:
-            return Symbol(value.name)
-        if value.expr is not None:
-            return value.expr
-        expression = value.with_expr().expr
-        if expression is None:
-            raise RuntimeError("failed to construct expression provenance")
-        return expression
 
     def _semantic(
         self,
@@ -160,7 +155,7 @@ class _GeometryModel:
             and all(value.name is None and value.expr is None for value in values)
         ):
             return result
-        return result.with_expr(Call(operation_id, tuple(self._expression_operand(v) for v in values), parameters))
+        return result.with_expr(Call(operation_id, tuple(v._expression_operand() for v in values), parameters))
 
 
 class _ProjectiveBase(_GeometryModel):
@@ -174,9 +169,7 @@ class _ProjectiveBase(_GeometryModel):
 
     def _validate_metric(self) -> None:
         refs = (*self._euclidean_refs, self._projective_ref)
-        self._validate_vector_roles(refs)
-        vectors = tuple(self.algebra.blade(ref, expr=False) for ref in refs)
-        gram = np.array([[float(scalar_product(a, b)) for b in vectors] for a in vectors])
+        gram = self._role_gram(refs)
         expected = np.diag((*([1.0] * len(self._euclidean_refs)), 0.0))
         if not np.array_equal(gram, expected):
             raise ValueError("projective roles require a normalized Euclidean block and one orthogonal null vector")
@@ -206,9 +199,7 @@ class _ConformalBase(_GeometryModel):
         self, expected_base: np.ndarray, *, required_pair: float | None = None, metric_atol: float = 1e-12
     ) -> float:
         refs = (*self._base_refs, self._origin_ref, self._infinity_ref)
-        self._validate_vector_roles(refs)
-        vectors = tuple(self.algebra.blade(ref, expr=False) for ref in refs)
-        gram = np.array([[float(scalar_product(a, b)) for b in vectors] for a in vectors])
+        gram = self._role_gram(refs)
         size = len(self._base_refs)
         if not np.allclose(gram[:size, :size], expected_base, rtol=0, atol=metric_atol):
             raise ValueError("conformal base roles have an incompatible Gram block")
@@ -651,7 +642,7 @@ class _ConformalBase(_GeometryModel):
             return result
         operator = Call(
             operation_id,
-            tuple(self._expression_operand(value) for value in values),
+            tuple(value._expression_operand() for value in values),
             parameters,
         )
         if selected == "operator":
