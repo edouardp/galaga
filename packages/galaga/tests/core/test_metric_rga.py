@@ -172,6 +172,9 @@ RGA_ALGEBRAS = (
     Algebra(1, 2, id="indefinite"),
     Algebra(signature=[1, 1, 1, 0], id="pga"),
     Algebra(gram=np.array([[2.0, 0.5], [0.5, -1.0]]), id="oblique"),
+    Algebra(gram=np.diag([2.0, -3.0, 0.5]), id="scaled-diagonal"),
+    Algebra(gram=np.array([[1.0, 1.0, 0.0], [1.0, 1.0, 0.0], [0.0, 0.0, 0.0]]), id="singular-oblique"),
+    Algebra(0, 0, 3, id="exterior"),
 )
 
 

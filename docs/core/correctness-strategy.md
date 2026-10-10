@@ -126,14 +126,46 @@ Numeric functions must additionally distinguish generator squares of all
 three signs. The zero-square case must include a null PGA translator, not only
 the zero multivector.
 
+### Review coverage by algebra family
+
+Statement and branch coverage cannot establish that an operation has been
+tested with negative basis squares, nonzero Gram cross terms, or null
+generators. Review the metric inputs and mathematical witnesses as a separate
+dimension of test quality.
+
+| Test family                                                                     | Representative algebras and checks                                                                                                                                                      | Test owner                                                                                                                                        |
+| ------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Generator relations, associativity, bilinearity, reversion, grade decomposition | Euclidean, negative definite, STA, PGA, scaled diagonal, oblique, singular oblique, all-null exterior, orthogonal/native CGA, and native CSTA                                           | [Multivector laws](../../packages/galaga/tests/core/test_multivector.py)                                                                          |
+| Contraction operators                                                           | The same metric families, including the actual null pair in native CGA/CSTA; independent Gram-derived signs, scalar operands, and reference homogeneous expansion                       | [Contraction syntax](../../packages/galaga/tests/core/test_contraction_operators.py)                                                              |
+| Numeric basis invariance                                                        | `inverse`, `exp`, principal `log`, and supported `sqrt` domains across the multivector-law algebra matrix; orientation reversal and nonorthogonal shears                                | [Numeric basis covariance](../../packages/galaga/tests/core/test_multivector.py)                                                                  |
+| Metric/complement duality                                                       | Euclidean, indefinite, oblique, null-pair, degenerate, scaled, singular-oblique, exterior, native CGA, and native CSTA; valid formulas and explicit noninvertible-pseudoscalar failures | [Documented duality](../../packages/galaga/tests/core/test_documented_duality.py)                                                                 |
+| Antiproduct, interior, regressive, and transwedge identities                    | Euclidean, indefinite, PGA, oblique, scaled diagonal, singular oblique, and all-null exterior                                                                                           | [Metric/RGA identities](../../packages/galaga/tests/core/test_metric_rga.py)                                                                      |
+| Analytic branches and higher nilpotent powers                                   | Elliptic, hyperbolic, and null generators; all-null mixed grades; independent commuting-factor oracle retaining a cubic term                                                            | [Numeric functions](../../packages/galaga/tests/core/test_numeric_functions.py), [logarithms](../../packages/galaga/tests/core/test_logarithm.py) |
+
+These are representative families, not an exhaustive enumeration of signatures,
+dimensions, or all possible inputs. Basis-invariance logarithm inputs stay in
+the principal neighborhood; square-root inputs stay within the supported
+domains. Model-specific assertions need their own explicit geometric witnesses.
+
+Numerical rejection tests should establish that the rejected candidate is
+actually wrong. The inverse regressions use an inaccurate solve result whose
+left residual passes but right residual fails, and the opposite case; the
+products remain real core calculations. The Study-root regression uses an
+actual degenerate input whose tolerated nonscalar-square tail is amplified by
+a small scalar root. Neither fixture depends on a particular numerical solver
+accidentally producing an error.
+
+The [October 2026 core coverage review](coverage-2026-10-10.md) records a measured
+before/after comparison and temporary mutation checks for these regressions.
+
 ## Verification commands
 
 The normal local verification pass is:
 
 ```sh
 .venv/bin/python -m pytest -q
-.venv/bin/python -m compileall -q src tests
-uvx ruff check src tests
+.venv/bin/python -m compileall -q packages/galaga/galaga packages/galaga/tests
+uvx ruff check packages/galaga/galaga packages/galaga/tests
 uvx rumdl check README.md docs
 git diff --check
 ```

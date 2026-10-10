@@ -8,7 +8,8 @@ The tests are organized as a mathematical proof ladder:
 3. geometric and exterior products satisfy their general algebra laws;
 4. familiar low-dimensional, STA, PGA, and CGA identities hold; and
 5. native-null CGA is exhaustively equivalent to orthogonal CGA under the
-   documented change of basis.
+   documented change of basis; and
+6. numeric functions commute with invertible changes of exterior basis.
 
 This ordering matters. Model-specific identities are persuasive only after the
 generic metric consistency and associativity tests establish that the product
@@ -25,11 +26,15 @@ import pytest
 from galaga.core import (
     Algebra,
     Multivector,
+    exp,
     geometric_product,
     grade,
+    inverse,
+    log,
     outer_product,
     reverse,
     scalar_product,
+    sqrt,
 )
 
 # One documented root seed makes every random-looking test reproducible. Each
@@ -54,6 +59,14 @@ def native_cga_gram() -> np.ndarray:
     )
 
 
+def native_csta_gram() -> np.ndarray:
+    """STA generators followed by the conformal null pair."""
+    gram = np.zeros((6, 6))
+    gram[:4, :4] = np.diag([1.0, -1.0, -1.0, -1.0])
+    gram[4, 5] = gram[5, 4] = -1.0
+    return gram
+
+
 REQUESTED_ALGEBRAS = [
     Algebra(2, id="cl2-euclidean"),
     Algebra(3, id="cl3-euclidean"),
@@ -62,6 +75,12 @@ REQUESTED_ALGEBRAS = [
     Algebra(4, id="cl4-euclidean"),
     Algebra(4, 1, id="cga-orthogonal-cl41"),
     Algebra(gram=native_cga_gram(), id="cga-native-null"),
+    Algebra(0, 3, id="negative-definite"),
+    Algebra(gram=np.diag([2.0, -3.0, 0.5]), id="scaled-diagonal"),
+    Algebra(gram=np.array([[2.0, 0.5, -0.25], [0.5, -1.0, 0.75], [-0.25, 0.75, 0.5]]), id="oblique"),
+    Algebra(gram=np.array([[1.0, 1.0, 0.0], [1.0, 1.0, 0.0], [0.0, 0.0, 0.0]]), id="singular-oblique"),
+    Algebra(0, 0, 3, id="exterior"),
+    Algebra(gram=native_csta_gram(), id="csta-native-null"),
 ]
 
 
@@ -507,3 +526,64 @@ class TestCgaChangeOfBasisExhaustively:
         derived_point = conformal_point(old_x, derived_eo, derived_einf)
 
         assert_mv_close(outermorphism(native_point, images), derived_point)
+
+
+class TestNumericBasisCovariance:
+    """Changing coordinates must not change an algebraic function's value."""
+
+    @pytest.mark.parametrize("source", REQUESTED_ALGEBRAS, ids=lambda algebra: algebra.id)
+    @pytest.mark.parametrize("operation", (inverse, exp, log, sqrt), ids=lambda operation: operation.__name__)
+    def test_numeric_functions_intertwine_under_a_nonorthogonal_basis_change(self, source, operation):
+        # Reflection changes orientation; shears mix vector coordinates,
+        # including the native conformal null pair. Extend the map by wedges
+        # rather than multiplying exterior blades with the geometric product.
+        matrix = np.eye(source.n)
+        matrix[0, 0] = -1
+        for index in range(source.n - 1):
+            matrix[index, index + 1] = 2.0 ** (-index - 1)
+        target = Algebra(gram=matrix.T @ source.gram @ matrix)
+        forward = tuple(source.vector(matrix[:, index]) for index in range(source.n))
+        inverse_matrix = np.linalg.inv(matrix)
+        backward = tuple(target.vector(inverse_matrix[:, index]) for index in range(source.n))
+        for i, first in enumerate(forward):
+            for j, second in enumerate(forward):
+                assert float(scalar_product(first, second)) == pytest.approx(target.gram[i, j], abs=1e-12)
+
+        generator = source.multivector((np.arange(source.dim) % 7 - 3) / 128)
+        if operation in (exp, log):
+            # Fixed unscaled Taylor series is independent of production exp's
+            # scalar-square shortcuts, scaling decision, and stopping rule.
+            series, term = source.identity, source.identity
+            for order in range(1, 81):
+                term = term * generator / order
+                series += term
+            value, expected = (generator, series) if operation is exp else (series, generator)
+        elif operation is inverse:
+            value = 2 + generator
+            expected = inverse(value)
+        else:
+            nonscalar = source.vector(np.full(source.n, 0.125))
+            if source.n % 2 == 0:
+                nonscalar += source.I / 16
+            # In even dimensions the vector and pseudoscalar anticommute,
+            # so this mixed-grade input is still in the Study-root domain.
+            square = nonscalar * nonscalar
+            assert_mv_close(square, square.scalar_part)
+            value = 4 + nonscalar
+            expected = sqrt(value)
+
+        source_data = value.data.copy()
+        mapped_value = outermorphism(value, backward)
+        assert_mv_close(outermorphism(mapped_value, forward), value, atol=1e-12)
+        target_data = mapped_value.data.copy()
+        result = operation(mapped_value)
+        assert result.algebra is target
+        transported = outermorphism(result, forward)
+        assert_mv_close(transported, expected)
+        if operation is inverse:
+            assert_mv_close(mapped_value * result, target.identity)
+            assert_mv_close(result * mapped_value, target.identity)
+        elif operation is sqrt:
+            assert_mv_close(result * result, mapped_value)
+        np.testing.assert_array_equal(value.data, source_data)
+        np.testing.assert_array_equal(mapped_value.data, target_data)

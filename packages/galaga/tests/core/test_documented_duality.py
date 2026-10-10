@@ -13,11 +13,39 @@ GRAMS = (
     np.array([[0.0, -1.0], [-1.0, 0.0]]),
     np.diag([1.0, 0.0]),
     np.array([[1, 0, 0, 0, 0], [0, 1, 0, 0, 0], [0, 0, 1, 0, 0], [0, 0, 0, 0, -1], [0, 0, 0, -1, 0]]),
+    np.diag([2.0, -3.0, 0.5]),
+    np.array([[1.0, 1.0, 0.0], [1.0, 1.0, 0.0], [0.0, 0.0, 0.0]]),
+    np.zeros((3, 3)),
+    np.array(
+        [
+            [1, 0, 0, 0, 0, 0],
+            [0, -1, 0, 0, 0, 0],
+            [0, 0, -1, 0, 0, 0],
+            [0, 0, 0, -1, 0, 0],
+            [0, 0, 0, 0, 0, -1],
+            [0, 0, 0, 0, -1, 0],
+        ]
+    ),
 )
 
 
 @pytest.mark.parametrize("api", [core, facade], ids=["core", "facade"])
-@pytest.mark.parametrize("gram", GRAMS, ids=["euclidean", "mixed", "oblique", "null-pair", "degenerate", "cga"])
+@pytest.mark.parametrize(
+    "gram",
+    GRAMS,
+    ids=[
+        "euclidean",
+        "mixed",
+        "oblique",
+        "null-pair",
+        "degenerate",
+        "cga",
+        "scaled",
+        "singular-oblique",
+        "exterior",
+        "csta",
+    ],
+)
 def test_metric_complement_formula_matches_actual_products(api, gram):
     algebra = api.Algebra(gram=gram)
     pseudoscalar_square = float(algebra.I * algebra.I)

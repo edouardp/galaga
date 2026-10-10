@@ -198,6 +198,22 @@ class TestDerivedProducts:
         with pytest.raises(ValueError, match="near-zero"):
             unit(algebra.scalar(0))
 
+    @pytest.mark.parametrize(
+        "coefficients", ((0.0, 0.0), (1.0, 1.0), (1e-16, 0.0)), ids=("zero", "nonzero-null", "near-zero")
+    )
+    def test_unit_error_describes_metric_magnitude(self, coefficients: tuple[float, float]) -> None:
+        algebra = Algebra(1, 3)
+        gamma0, gamma1, _, _ = algebra.basis_vectors()
+        value = coefficients[0] * gamma0 + coefficients[1] * gamma1
+
+        assert norm2(value) == value * value
+        assert norm(value) < 1e-15
+        assert np.any(value.data) == any(coefficients)
+        with pytest.raises(
+            ValueError, match="^cannot normalize a multivector with zero or near-zero metric magnitude$"
+        ):
+            unit(value)
+
     def test_norm_retains_indefinite_and_degenerate_information(self) -> None:
         sta = Algebra(1, 1)
         timelike, spacelike = sta.basis_vectors()
@@ -222,6 +238,40 @@ class TestDerivedProducts:
         null, _ = pga.basis_vectors()
         with pytest.raises(ValueError, match="not invertible"):
             inverse(null)
+
+    @pytest.mark.parametrize("passing_side", ("left", "right"))
+    def test_inverse_rejects_a_solve_result_that_passes_only_one_residual(
+        self, passing_side: str, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        algebra = Algebra(2)
+        e1, e2 = algebra.basis_vectors()
+        nilpotent = e1 + (e1 ^ e2)
+        assert nilpotent * nilpotent == 0
+        magnitude, epsilon = 2.0**20, 2.0**-44
+        value = 1 + magnitude * nilpotent
+        exact_inverse = 1 - magnitude * nilpotent
+        assert value * exact_inverse == exact_inverse * value == algebra.identity
+
+        # A*P = P while P*A = P + magnitude*N for P=(1-e2)/2;
+        # the opposite projector swaps the passing side. Binary coefficients
+        # keep the asymmetric residual deterministic rather than relying on
+        # a particular LAPACK implementation to return an inaccurate inverse.
+        sign = -1 if passing_side == "left" else 1
+        projector = (1 + sign * e2) / 2
+        candidate = exact_inverse + epsilon * projector
+        left_passes = np.allclose((value * candidate).data, algebra.identity.data, rtol=1e-10, atol=1e-12)
+        right_passes = np.allclose((candidate * value).data, algebra.identity.data, rtol=1e-10, atol=1e-12)
+        assert left_passes == (passing_side == "left")
+        assert right_passes == (passing_side == "right")
+
+        def inaccurate_solve(action: np.ndarray, identity: np.ndarray) -> np.ndarray:
+            np.testing.assert_array_equal(action, algebra.left_action(value))
+            np.testing.assert_array_equal(identity, algebra.identity.data)
+            return candidate.data.copy()
+
+        monkeypatch.setattr(np.linalg, "solve", inaccurate_solve)
+        with pytest.raises(ValueError, match="not invertible"):
+            inverse(value)
 
     @pytest.mark.parametrize(
         "signature",

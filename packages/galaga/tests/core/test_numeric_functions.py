@@ -13,6 +13,7 @@ from galaga.core import (
     Multivector,
     exp,
     geometric_product,
+    is_scalar,
     log,
     outercos,
     outerexp,
@@ -146,8 +147,62 @@ class TestSquareRoots:
         with pytest.raises(ValueError, match="no principal real square root"):
             sqrt(-2 + ep)
 
+    @pytest.mark.parametrize("backend", ("auto", "reference", "packed", "lazy"))
+    @pytest.mark.parametrize(
+        "gram",
+        (
+            np.diag([0.0, 1.0, 1.0]),
+            np.array([[0.0, 0.0, 0.0], [0.0, 2.0, 0.5], [0.0, 0.5, 1.0]]),
+        ),
+        ids=("pga", "singular-oblique"),
+    )
+    def test_study_sqrt_verifies_the_root_after_tolerant_scalar_classification(
+        self, gram: np.ndarray, backend: str
+    ) -> None:
+        algebra = Algebra(gram=gram, product_backend=backend)
+        null, first, second = algebra.basis_vectors()
+        assert null * null == 0
+        nonscalar = null + (2.0**-44) * (first ^ second)
+        square = nonscalar * nonscalar
+        assert square.coefficient(7) != 0
+        assert is_scalar(square, atol=1e-12)
+
+        # Dividing N by a small scalar root magnifies the tolerated nonscalar
+        # N*N term. Passing the Study classification alone is insufficient.
+        scalar = 1e-6
+        value = scalar + nonscalar
+        approximate_root = algebra.scalar(np.sqrt(scalar)) + nonscalar / (2 * np.sqrt(scalar))
+        assert not np.allclose((approximate_root * approximate_root).data, value.data, rtol=1e-11, atol=1e-11)
+        with pytest.raises(ValueError, match="Study-number square root could not be resolved numerically"):
+            sqrt(value)
+
 
 class TestAllNullRealPowers:
+    @pytest.mark.parametrize("backend", ("auto", "reference", "packed", "lazy"))
+    @pytest.mark.parametrize("exponent", (0.5, pi, -1 / 3))
+    def test_real_powers_keep_the_cubic_term_of_commuting_nilpotents(self, backend: str, exponent: float) -> None:
+        algebra = Algebra(0, 0, 6, product_backend=backend)
+        e1, e2, e3, e4, e5, e6 = algebra.basis_vectors()
+        first, second, third = e1 ^ e2, e3 ^ e4, e5 ^ e6
+        for blade in (first, second, third):
+            assert blade * blade == 0
+        for left, right in ((first, second), (first, third), (second, third)):
+            assert left * right == right * left
+
+        # Each square-zero factor has (1+B)**alpha = 1+alpha*B. Their
+        # commuting product supplies an oracle without copying the binomial
+        # recurrence used by the implementation.
+        value = (1 + first) * (1 + second) * (1 + third)
+        nilpotent = value - 1
+        assert nilpotent**3 == 6 * algebra.I
+        assert nilpotent**4 == 0
+        expected = (1 + exponent * first) * (1 + exponent * second) * (1 + exponent * third)
+        result = value**exponent
+        assert result.algebra is algebra
+        assert result.almost_equal(expected)
+        top_mask = algebra.dim - 1
+        assert result.coefficient(top_mask) == pytest.approx(exponent**3, rel=1e-13, abs=0)
+
     def test_fractional_power_preserves_scalar_coefficient_and_finite_data(self) -> None:
         algebra = Algebra(signature=(0, 0, 0))
         e1, e2, _ = algebra.basis_vectors()
