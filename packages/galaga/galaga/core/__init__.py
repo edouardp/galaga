@@ -1441,7 +1441,7 @@ def unit(value: Multivector, *, atol: float = 1e-15) -> Multivector:
     """Normalize a multivector by :func:`norm`."""
     magnitude = norm(value)
     if magnitude < atol:
-        raise ValueError("cannot normalize a near-zero multivector")
+        raise ValueError("cannot normalize a multivector with zero or near-zero metric magnitude")
     return value / magnitude
 
 

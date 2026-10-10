@@ -151,6 +151,19 @@ class TestFacadeNumericContract:
         assert api.is_basis_blade(3 * (e1 ^ e2))
         assert not api.is_basis_blade(e1 + e2)
 
+    def test_unit_reports_zero_metric_magnitude_for_a_nonzero_null_vector(self) -> None:
+        algebra = facade.Algebra(1, 3, user_config_files=False)
+        gamma0, gamma1, _, _ = algebra.basis_vectors()
+        null = gamma0 + gamma1
+
+        assert np.any(null.data)
+        assert null * null == 0
+        assert facade.norm2(null) == 0
+        with pytest.raises(
+            ValueError, match="^cannot normalize a multivector with zero or near-zero metric magnitude$"
+        ):
+            facade.unit(null)
+
     def test_numeric_functions_use_the_same_owned_algebra(self) -> None:
         api = facade
         algebra: Any = facade.Algebra(3)
