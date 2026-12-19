@@ -492,8 +492,8 @@ literal string in all three targets rather than inferring Greek.
 
 For low-level lookup, import `LatexSymbols` from `galaga.names`.
 `lookup` returns `(unicode, ascii)` or `None` and, unlike the factory,
-does not strip whitespace. The old `galaga.latex_symbols` import is only
-a temporary same-object shim scheduled for removal before stable `2.0.0`.
+does not strip whitespace. The old `galaga.latex_symbols` import and its
+temporary shim have been removed.
 See [ADR-100](../adrs/100-explicit-bounded-latex-name-conversion.md).
 
 ## Migrate custom notation with immutable rules

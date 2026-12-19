@@ -34,12 +34,14 @@ There are several different senses in which a Clifford algebra can "work":
 
 1. **Geometric algebra operations work.** Products, reverses, rotors, sandwich
    products, and grade projections can all be valid.
+
 2. **A matrix representation works.** The gamma matrices satisfy the Clifford
    relations:
 
    $$
    \gamma_i\gamma_j + \gamma_j\gamma_i = 2g_{ij}I.
    $$
+
 3. **A spinor-column roundtrip works.** A single column $\rho(\psi)u$ contains
    enough information to recover every even multivector $\psi \in Cl^0(p,q)$.
 
