@@ -68,6 +68,31 @@ literal forms. Dropping provenance from a result removes its construction
 history; inspection tools cannot recover unnamed original operands from
 the resulting coefficients alone.
 
+### Measured cost
+
+A representative benchmark measured retained memory with `tracemalloc` and
+runtime with `timeit` under Python 3.14 and NumPy 2.5.5:
+
+- Dense named operand capture adds about 32 bytes per coefficient plus a
+  fixed overhead of about 0.5 KiB (for example, Cl(4) adds about 1 KiB,
+  Cl(8) about 8.7 KiB, and Cl(10) about 33 KiB per operation).
+- A chain naming every intermediate step retains all snapshots and
+  definitions: at 1,000 steps it retains about 0.9 MiB in Cl(4) and
+  8.2 MiB in Cl(8), compared with a few KiB untracked.
+- Named-chain runtime overhead over untracked addition is about 3x in Cl(4)
+  and 9x in Cl(8), rising further with coefficient count.
+
+The cost is acceptable for typical 2.0 workloads such as CGA and short
+chains, but is material for dense Cl(8) or higher multivectors with long
+named chains. Review and follow-up options are compact immutable snapshots
+(for example, packed floats instead of boxed tuples), reuse or caching of
+captures for repeated immutable operands, bounded definition retention,
+iterative deep-expression evaluation, and a benchmark guard for named-chain
+memory and runtime. Separately, an unnamed tracked chain already reaches
+Python recursion limits at 1,000 operations (`RecursionError` during
+structural equality, hashing, and evaluation); that is an existing
+expression-depth limitation, not caused by ADR-178.
+
 Tests cover immutability, unchanged symbol identity, explicit environment
 precedence, snapshot agreement with eager values across metrics, and CGA
 point recovery checked against algebraic incidence.

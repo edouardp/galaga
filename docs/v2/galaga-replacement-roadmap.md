@@ -55,6 +55,18 @@ migration tasks:
 - Add memory guards or operator forms for dense compound metric matrices.
 - Measure dense-multivector workloads on the lazy product backend before
   changing cache or packed-backend selection.
+- Evaluate the [ADR-178](../adrs/178-named-operand-inspection-provenance.md)
+  provenance cost for dense Cl(8) or higher multivectors and long named
+  chains: compare compact immutable snapshots, reuse or caching of captures,
+  and bounded definition retention. The measured overhead is acceptable for
+  typical workloads but material for dense long chains; this is not a 2.0
+  release blocker.
+- Replace recursive deep-expression evaluation, structural equality, and
+  hashing with iterative traversal or an explicit depth contract; unnamed
+  tracked chains already raise `RecursionError` at 1,000 operations. This is
+  an existing expression-depth limitation, independent of ADR-178.
+- Add a benchmark guard covering named-chain retained memory and
+  per-operation runtime overhead so provenance costs are tracked.
 
 New numerical paths need independent algebraic checks and residual tests.
 Historical performance measurements remain useful context, but the retired
