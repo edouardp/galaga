@@ -209,6 +209,8 @@ classes are no longer production alternatives.
 | [174](174-runtime-geometry-model-hierarchy-and-classifiers.md) | Runtime Geometry Model Hierarchy and Classifiers | Accepted; extends 086 and 148 |
 | [175](175-csta-physical-units-and-coordinate-scale.md) | CSTA Physical Units and Coordinate Scale | Accepted; extends 174 |
 | [176](176-csta-object-and-operator-classification.md) | CSTA Object and Operator Classification | Accepted; extends 174 |
+| [177](177-classifier-backed-cga3d-widget.md) | Classifier-backed 3D CGA Widget | Accepted |
+| [178](178-named-operand-inspection-provenance.md) | Named Operand Inspection Provenance | Accepted; extends 077 |
 
 ## Creating New ADRs
 

@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import ast
+from dataclasses import FrozenInstanceError
 from pathlib import Path
 
 import pytest
@@ -35,6 +36,28 @@ def test_symbol_preserves_all_target_spellings_without_selecting_one() -> None:
     assert symbol.identifier == "alpha"
     assert not hasattr(symbol, "format")
     assert not hasattr(symbol, "target")
+
+
+def test_symbol_inspection_metadata_is_immutable_and_not_symbolic_identity() -> None:
+    definition = Call("add", (ScalarLiteral(1), ScalarLiteral(2)))
+    symbol = Symbol("x", snapshot=ScalarLiteral(3), definition=definition)
+    plain = Symbol("x")
+    assert symbol == plain
+    assert hash(symbol) == hash(plain)
+    assert repr(symbol) == repr(plain)
+    assert symbol.snapshot == ScalarLiteral(3)
+    assert symbol.definition is definition
+    with pytest.raises(FrozenInstanceError):
+        symbol.snapshot = ScalarLiteral(4)
+
+
+@pytest.mark.parametrize("snapshot", [ScalarLiteral(3), BladeLiteral(2, -1), MultivectorLiteral((1, 2, 3, 4))])
+def test_symbol_snapshot_accepts_only_immutable_literal_values(snapshot) -> None:
+    assert Symbol("x", snapshot=snapshot).snapshot is snapshot
+    with pytest.raises(TypeError, match="snapshot"):
+        Symbol("x", snapshot=Call("negate", (ScalarLiteral(1),)))
+    with pytest.raises(TypeError, match="definition"):
+        Symbol("x", definition="x + 1")
 
 
 @pytest.mark.parametrize(

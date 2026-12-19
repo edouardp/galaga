@@ -56,7 +56,11 @@ from galaga.expression import (
 ```
 
 - `Symbol` contains a `Name`, preserving ASCII, Unicode, and LaTeX spellings
-  without selecting an output target.
+  without selecting an output target. Named facade operands also capture an
+  optional literal `snapshot` and expression `definition` for inspection.
+  These do not affect symbol equality, hashing or rendering. Evaluating a
+  symbol still requires an explicit environment; captured values do not
+  replace that environment. See [ADR-178](../adrs/178-named-operand-inspection-provenance.md).
 - `ScalarLiteral` contains one finite real coefficient.
 - `BladeLiteral` contains a native exterior-basis bitmask and orientation.
 - `MultivectorLiteral` contains an immutable native-mask coefficient tuple.

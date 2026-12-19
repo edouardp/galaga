@@ -857,7 +857,7 @@ class Multivector:
     def _expression_operand(self) -> Expr:
         """Prefer a semantic name, then saved provenance, then a numeric leaf."""
         if self.name is not None:
-            return Symbol(self.name)
+            return Symbol(self.name, snapshot=_literal_expression(self), definition=self.expr)
         if self.expr is not None:
             return self.expr
         return _literal_expression(self)

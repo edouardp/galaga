@@ -3,10 +3,7 @@
 import marimo
 
 __generated_with = "0.24.2"
-app = marimo.App(
-    width="medium",
-    layout_file="layouts/conformal_spacetime_events.grid.json",
-)
+app = marimo.App(width="medium")
 
 
 @app.cell

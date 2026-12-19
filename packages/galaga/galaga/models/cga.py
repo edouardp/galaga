@@ -10,6 +10,7 @@ one another.
 from __future__ import annotations
 
 from collections.abc import Iterable
+from dataclasses import replace
 from numbers import Real
 from typing import Literal, cast
 
@@ -208,7 +209,8 @@ class ConformalModel(_ConformalBase):
         self, value: Multivector, *, representation: Literal["auto", "direct", "dual"] = "auto", atol: float = 1e-9
     ) -> CGAClassification:
         """Classify direct or explicitly dual objects in 2D and 3D CGA."""
-        return classify_conformal(self, value, representation=representation, atol=atol)
+        result = classify_conformal(self, value, representation=representation, atol=atol)
+        return replace(result, _display=self.algebra.presentation.display)
 
     def up(
         self,

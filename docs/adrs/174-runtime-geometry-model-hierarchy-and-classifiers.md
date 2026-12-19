@@ -1,7 +1,7 @@
 ---
 status: accepted
 date: 2026-10-07
-amended: 2026-10-10
+amended: 2026-10-11
 deciders: edouard
 ---
 
@@ -160,6 +160,18 @@ structured data. Classification proceeds through algebra ownership,
 homogeneous grade, simplicity, representation, incidence with distinguished
 null roles, finiteness, and metric invariants. It does not assign an object
 name from grade alone.
+
+CGA classification results expose the standard `_repr_markdown_` notebook
+hook. A heading identifies the model and object kind, followed by a property
+table containing the structural fields and additional invariants or diagnostics.
+Undetermined fields are labelled explicitly; false and zero remain visible.
+Text is escaped for Markdown table cells. Rendering uses the standard library
+and existing presentation helpers, preserving the immutable data fields and
+plain dataclass repr.
+Results capture the model algebra's current display policy for numeric
+formatting, including nested coordinates and zero tolerance. This private
+presentation metadata does not participate in equality or plain repr;
+stored invariant values retain their full numerical precision.
 
 The supported scope is:
 

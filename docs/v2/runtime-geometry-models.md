@@ -502,6 +502,23 @@ attributes; code should consume the attributes rather than require a shared
 nominal result base. Further invariants live in `properties`. Annotation and
 visualization packages consume these results; they do not own the geometric classification.
 
+CGA classification results render automatically as Markdown in Marimo when
+returned from a cell:
+
+```python
+classification = model.classify(value)
+classification
+```
+
+The display identifies the object kind and lists grade, representation,
+simplicity, finiteness, flatness, and any additional properties such as center
+and squared radius. Undetermined fields appear as "Not determined". The
+result remains an immutable object whose fields can be accessed normally.
+Numeric properties use the algebra's display precision and zero tolerance
+at classification time, including coordinates within tuples. This rounding
+affects only the display; `classification.properties` retains the original
+numerical values.
+
 ### Classification process
 
 A classifier proceeds from structural facts to model-specific names:

@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import math
 from collections.abc import Iterable, Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from numbers import Integral, Real
 from typing import Any
 
@@ -36,12 +36,25 @@ def _finite_float(value: Any, *, field: str) -> float:
 
 @dataclass(frozen=True, slots=True, init=False)
 class Symbol(Expr):
-    """A semantic symbol whose spelling is selected only while rendering."""
+    """A semantic symbol with optional immutable operand inspection metadata.
+
+    ``snapshot`` records the operand's eager value as a literal, and
+    ``definition`` retains its construction. Neither affects symbolic
+    equality, hashing, rendering or explicit-environment evaluation.
+    """
 
     name: Name
+    snapshot: Expr | None = field(default=None, compare=False, repr=False)
+    definition: Expr | None = field(default=None, compare=False, repr=False)
 
-    def __init__(self, name: Name | str) -> None:
+    def __init__(self, name: Name | str, *, snapshot: Expr | None = None, definition: Expr | None = None) -> None:
+        if snapshot is not None and not isinstance(snapshot, (ScalarLiteral, BladeLiteral, MultivectorLiteral)):
+            raise TypeError("symbol snapshot must be a scalar, blade or multivector literal")
+        if definition is not None and not isinstance(definition, Expr):
+            raise TypeError("symbol definition must be an expression")
         object.__setattr__(self, "name", _require_name(name))
+        object.__setattr__(self, "snapshot", snapshot)
+        object.__setattr__(self, "definition", definition)
 
     @property
     def identifier(self) -> str:

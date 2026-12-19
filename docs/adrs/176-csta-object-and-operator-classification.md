@@ -231,6 +231,29 @@ rescaling preserves the label and incidence locus. Keep these checks local
 to the explicit representation until a public spinor module API defines
 its frame, pairing, conversions and parity behavior.
 
+### Inverting the twistor action and finite incidence
+
+In this frame, keep two inverse maps distinct. The four columns of $M(A)$
+are the coordinates of $Af_j$ for an even multivector $A$. Stacking real
+and imaginary entries gives a rank-32 real map on the 32 even basis blades.
+Solve in this basis to recover $A$ from a complex $4\times4$ matrix.
+The entries depend on the chosen spinor frame. Keep this conversion local
+to the example, with unbound matrix views used only for display.
+
+For finite events, the last two columns of the translator matrix form
+$L(q)=\binom{-iQ(q)}{\mathbf1_2}$. A different spanning pair
+$\binom{\Omega}{\Pi}=L(q)C$ with $C\in GL(2,\mathbb C)$ gives the same
+$Q=i\Omega\Pi^{-1}$. Recover real coordinates by solving in the four
+translator-derived coefficient matrices of $Q$. Reject singular lower
+blocks and inconsistent real systems. This gives an independent coordinate
+inverse for the same incidence relation as the alternating Clifford product.
+
+For one finite null twistor, solving the spatial equations at variable time
+recovers a lightlike line. Conversely, use the one-dimensional complex kernel
+of $Q(a)-Q(b)$ for distinct null-separated events to recover the shared
+projective twistor. Comparisons of columns recovered this way must allow
+an arbitrary nonzero complex scale.
+
 ## Consequences
 
 The classifier distinguishes useful geometric sections and operator traits

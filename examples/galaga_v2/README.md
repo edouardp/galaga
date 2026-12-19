@@ -102,6 +102,9 @@ These lessons also use the v2 facade and participate in headless validation:
   build an even spinor ideal, derive complex coordinates and the twistor
   pairing, recover light rays and events through incidence, and compare
   single-sided spinor action with geometric sandwiches.
+- [From Galaga spacetime to twistor space and back](../spacetime/csta_twistor_conversion.py)
+  lets you change the two light rays through an event, edit a four-component
+  twistor and recover an even multivector from its complex matrix.
 - [Four-dimensional rotor planes](../algebra/four_dimensional_rotor_planes.py):
   two-plane rotations and plots, principal logarithms, simple-plane extraction,
   self-dual versus simple bivectors, isoclinic ambiguity, and higher dimensions.

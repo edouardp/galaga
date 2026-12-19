@@ -1,11 +1,16 @@
 ---
 status: accepted
 date: 2026-07-19
-amended: 2026-10-10
+amended: 2026-10-11
 deciders: edouard
 ---
 
 # ADR-077: Optional Expression Provenance over Eager Facade Values
+
+Named operand symbols now retain optional immutable value snapshots and
+definitions for inspection, without changing symbol identity or explicit
+environment evaluation; see
+[ADR-178](178-named-operand-inspection-provenance.md).
 
 The numeric-function expression and grouping contracts now run without the
 legacy engine, retaining captured observations and independent numeric replay

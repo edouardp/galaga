@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import pytest
 
-from galaga.expression import BladeLiteral, Call, ScalarLiteral, Symbol
+from galaga.expression import BladeLiteral, Call, ScalarLiteral, Symbol, evaluate
 from galaga.facade import Algebra
 from galaga.names import Name
 
@@ -73,6 +73,29 @@ def test_naming_does_not_attach_an_expression_but_named_operations_are_tracked()
     assert x.expr is None
     assert y.expr is None
     assert result.expr == Call("geometric_product", (Symbol("x"), Symbol("y")))
+
+
+@pytest.mark.parametrize("algebra", [Algebra(2), Algebra(0, 0, 2), Algebra(gram=((1, 0.25), (0.25, -1)))])
+def test_named_operand_snapshots_recover_values_without_changing_symbol_evaluation(algebra):
+    x = (algebra.vector([2, 3]) + 1).without_expr().named("x")
+    result = x + algebra.scalar(1)
+    symbol = result.expr.operands[0]
+    assert isinstance(symbol, Symbol)
+    assert evaluate(symbol.snapshot, algebra=algebra) == x
+    assert symbol.definition is None
+    assert x.expr is None
+    with pytest.raises(KeyError, match="x"):
+        evaluate(symbol, algebra=algebra)
+    assert evaluate(symbol, algebra=algebra, environment={"x": algebra.scalar(7)}) == 7
+
+
+def test_named_operand_retains_its_definition_and_eager_value_separately():
+    algebra = Algebra(2)
+    constructed = (algebra.blade(1).with_expr() + algebra.blade(2)).named("v")
+    symbol = (constructed * constructed).expr.operands[0]
+    assert symbol.definition is constructed.expr
+    assert evaluate(symbol.snapshot, algebra=algebra) == constructed
+    assert symbol == Symbol("v")
 
 
 def test_factories_support_names_and_explicit_tracking() -> None:
