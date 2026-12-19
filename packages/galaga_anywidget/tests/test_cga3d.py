@@ -6,6 +6,7 @@ import numpy as np
 import pytest
 
 from galaga import Algebra, exp, outer_product, presets, reverse
+from galaga.expression import Call, Symbol
 from galaga.models import ConformalModel
 from galaga_anywidget import CGA3DPlot, cga3d
 
@@ -142,13 +143,40 @@ def test_dual_sphere_and_plane_use_the_same_cartesian_locus(model):
 def test_named_inputs_supply_bindings_and_stale_bindings_are_not_drawn(model):
     p, q, r, *_ = points(model)
     value = p ^ q
-    assert len(cga3d(model, [p, q, value]).scene[2]["source_points"]) == 2
+    bare = value.with_expr(Call("outer_product", (Symbol("P"), Symbol("Q"))))
+    assert cga3d(model, bare).scene[0]["source_points"] == []
+    sources = cga3d(model, p, q, bare).scene[2]["source_points"]
+    assert [source["label"] for source in sources] == ["P", "Q"]
+    for source, point in zip(sources, (p, q), strict=True):
+        np.testing.assert_allclose(source["position"], model.coordinates(point), atol=1e-9)
     unbound = cga3d(model, value).scene[0]
     assert unbound["source_names"] == ["P", "Q"]
     assert [point["label"] for point in unbound["source_points"]] == ["P", "Q"]
     stale = cga3d(model, value, bindings={"P": r, "Q": q}).scene[0]
     assert [point["label"] for point in stale["source_points"]] == ["Q"]
     assert cga3d(model, value.without_expr(), bindings={"P": p}).scene[0]["source_names"] == []
+
+
+@pytest.mark.parametrize("explicit_override", [False, True], ids=["snapshot", "explicit-binding"])
+def test_circle_source_points_with_a_same_name_point_on_the_same_locus(model, explicit_override):
+    p = model.up(1, 0, 0).named("P")
+    q = model.up(0, 1, 0).named("Q")
+    r = model.up(-1, 0, 0).named("R")
+    circle = p ^ q ^ r
+    scene_p = model.up(0, -1, 0).named("P")
+    expected_p = model.up(0.6, 0.8, 0) if explicit_override else p
+    for point in (p, q, r, scene_p, expected_p):
+        assert_incident(model, model.coordinates(point), circle)
+
+    bindings = {"P": expected_p} if explicit_override else None
+    circle_item, scene_point_item = cga3d(model, circle, scene_p, bindings=bindings).scene
+
+    assert circle_item["kind"] == model.classify(circle).kind == "circle"
+    sources = circle_item["source_points"]
+    assert [source["label"] for source in sources] == ["P", "Q", "R"]
+    for source, point in zip(sources, (expected_p, q, r), strict=True):
+        np.testing.assert_allclose(source["position"], model.coordinates(point), atol=1e-9)
+    np.testing.assert_allclose(scene_point_item["geometry"]["center"], model.coordinates(scene_p), atol=1e-9)
 
 
 def test_named_wedge_recovers_all_three_defining_points_without_bindings(model):
@@ -191,8 +219,6 @@ def test_names_without_point_construction_still_retain_point_values(model):
 
 
 def test_unresolvable_or_unsupported_operands_stop_recovery_without_losing_geometry(model):
-    from galaga.expression import Call, Symbol
-
     p, q, r, *_ = points(model)
     value = p ^ q ^ r
     named_symbols = value.expr.operands[0].operands

@@ -46,8 +46,9 @@ class CGA3DPlot(anywidget.AnyWidget):
 
     Classification and Cartesian extraction happen in Python. Expression
     provenance supplies wedge operand names and retained values. Simple
-    unnamed point constructions also supply coordinates. ``bindings`` can
-    resolve symbols whose values are not retained.
+    unnamed point constructions also supply coordinates. Explicit
+    ``bindings`` override captured snapshots, which take precedence over
+    bindings from named scene objects.
     Dragging changes the camera, not the multivectors.
 
     Pass objects individually, as a sequence, or as a sequence followed by
@@ -185,9 +186,11 @@ class CGA3DPlot(anywidget.AnyWidget):
         """Replace the scene atomically and fit the new objects on screen.
 
         Accept a sequence or individual positional multivectors in order.
-        Named objects also provide bindings for expressions in the same scene.
-        Explicit bindings take precedence. ``representation='dual'`` selects
-        dual input semantics when the grades alone are ambiguous.
+        Resolve expression symbols using explicit bindings first, then
+        captured snapshots and then named scene objects. A symbol's definition
+        is the final fallback.
+        ``representation='dual'`` selects dual input semantics when the grades
+        alone are ambiguous.
         ``field=None`` preserves the current field setting.
         Omitting ``field_strength`` preserves it; ``None`` selects the
         direct sandwich action, and a real value selects the rotor field.
@@ -214,8 +217,7 @@ class CGA3DPlot(anywidget.AnyWidget):
         for value in values:
             self._validate_value(value)
         selected_bindings = self._bindings if bindings is None else self._validate_bindings(bindings)
-        environment = {value.name.ascii: value for value in values if value.name is not None}
-        environment.update(selected_bindings)
+        scene_bindings = {value.name.ascii: value for value in values if value.name is not None}
         scene = [
             object_scene(
                 self.model,
@@ -223,7 +225,8 @@ class CGA3DPlot(anywidget.AnyWidget):
                 label=value.name.unicode if value.name is not None else f"object {index + 1}",
                 color=DEFAULT_COLOR_CYCLE[index % len(DEFAULT_COLOR_CYCLE)],
                 representation=representation,
-                bindings=environment,
+                bindings=selected_bindings,
+                scene_bindings=scene_bindings,
                 atol=self._atol,
             )
             for index, value in enumerate(values)

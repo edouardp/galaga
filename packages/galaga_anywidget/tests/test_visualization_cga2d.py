@@ -56,7 +56,7 @@ def test_plot_splits_real_circle_meet_dipole_from_cga_semantics(cga: ConformalMo
         (plot.scene[0]["x2"], plot.scene[0]["y2"]),
     ]
     endpoints.sort(key=lambda coordinates: coordinates[1])
-    assert endpoints == pytest.approx([(0.0, -(3.0**0.5)), (0.0, 3.0**0.5)])
+    assert np.asarray(endpoints) == pytest.approx(np.array([(0.0, -(3.0**0.5)), (0.0, 3.0**0.5)]))
     for coordinates in endpoints:
         intersection = cga.up(coordinates)
         assert np.allclose(outer_product(intersection, dipole).data, 0.0, rtol=0.0, atol=1e-12)

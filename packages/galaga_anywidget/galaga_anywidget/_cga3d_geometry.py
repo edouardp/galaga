@@ -37,7 +37,12 @@ def _wedge_operands(expression: Expr | None) -> tuple[Expr, ...]:
 
 
 def _operand_value(
-    model: ConformalModel, node: Expr, bindings: Mapping[str, Multivector], *, depth: int = 0
+    model: ConformalModel,
+    node: Expr,
+    bindings: Mapping[str, Multivector],
+    scene_bindings: Mapping[str, Multivector],
+    *,
+    depth: int = 0,
 ) -> Multivector | None:
     """Resolve snapshots and simple point constructions, with no global lookup."""
     if depth > 16:
@@ -45,8 +50,12 @@ def _operand_value(
     if isinstance(node, Symbol):
         if node.identifier in bindings:
             return bindings[node.identifier]
-        source = node.snapshot if node.snapshot is not None else node.definition
-        return None if source is None else _operand_value(model, source, bindings, depth=depth + 1)
+        source = node.snapshot
+        if source is None:
+            if node.identifier in scene_bindings:
+                return scene_bindings[node.identifier]
+            source = node.definition
+        return None if source is None else _operand_value(model, source, bindings, scene_bindings, depth=depth + 1)
     if isinstance(node, (ScalarLiteral, BladeLiteral, MultivectorLiteral)):
         try:
             return evaluate(node, algebra=model.algebra)
@@ -56,7 +65,7 @@ def _operand_value(
         return None
     values = []
     for operand in node.operands:
-        value = _operand_value(model, operand, bindings, depth=depth + 1)
+        value = _operand_value(model, operand, bindings, scene_bindings, depth=depth + 1)
         if value is None:
             return None
         values.append(MultivectorLiteral(value.data))
@@ -91,12 +100,13 @@ def _source_points(
     value: Multivector,
     operands: tuple[Expr, ...],
     bindings: Mapping[str, Multivector],
+    scene_bindings: Mapping[str, Multivector],
     atol: float,
 ) -> list[dict]:
     points = []
     seen = set()
     for operand in operands:
-        point = _operand_value(model, operand, bindings)
+        point = _operand_value(model, operand, bindings, scene_bindings)
         if point is None:
             break
         if model.classify(point, atol=atol).kind != "round point":
@@ -126,6 +136,7 @@ def object_scene(
     color: str,
     representation: str,
     bindings: Mapping[str, Multivector],
+    scene_bindings: Mapping[str, Multivector],
     atol: float,
 ) -> dict:
     classification = model.classify(value, representation=representation, atol=atol)
@@ -190,7 +201,7 @@ def object_scene(
     # Defining points are optional inspection metadata, not a prerequisite
     # for drawing a numerically resolved object.
     try:
-        item["source_points"] = _source_points(model, candidate, operands, bindings, atol)
+        item["source_points"] = _source_points(model, candidate, operands, bindings, scene_bindings, atol)
     except (ValueError, TypeError, ZeroDivisionError, np.linalg.LinAlgError):
         pass
     return item

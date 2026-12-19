@@ -75,8 +75,9 @@ native and Lengyel bases and both signs of nonstandard null-pair scaling.
 Inspect simple wedge provenance for its operands. Named symbols retain
 immutable value snapshots and their definitions. Resolve unnamed literals
 and simple `up` or `conformal_point` calls, then obtain coordinates through
-the model. Optional `bindings={"P": P, "Q": Q}` and named objects in the
-scene can resolve bare symbols or explicitly override captured values.
+the model. Optional `bindings={"P": P, "Q": Q}` can resolve bare symbols
+and override captured snapshots. Named objects in the scene supply
+fallback bindings for symbols without explicit bindings or snapshots.
 Only finite conformal points satisfying incidence receive individual
 markers: use their names when present, otherwise coordinate labels.
 

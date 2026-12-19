@@ -42,8 +42,9 @@ constructions remain ordinary numeric values.
 ### CGA inspection
 
 The 3D viewer resolves wedge operands using explicit bindings first, then
-captured snapshots or definitions. It supports literals and simple point
-embedding calls, with bounded traversal and recursion. It stops at an
+captured snapshots, then bindings from named scene objects. A symbol's
+definition is the final fallback. The viewer supports literals and simple
+point embedding calls, with bounded traversal and recursion. It stops at an
 unresolved or unsupported operand rather than evaluating arbitrary code.
 
 Classify each recovered value as a finite conformal point, obtain its
