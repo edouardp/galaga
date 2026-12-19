@@ -19,7 +19,7 @@ checkout recorded in each document. For current usage, see the
 
 | Record | Purpose |
 |---|---|
-| [December 2026 local release validation](validation-2026-12-20.md) | Candidate gate results, installed-wheel checks, and unresolved README failure |
+| [December 2026 local release validation](validation-2026-12-20.md) | Passing clean-checkout candidate gate results, installed-wheel checks, and resolved AnyWidget README failure |
 | [October 2026 local release validation](validation-2026-10-10.md) | Clean-source and installed-wheel suites, notebook/browser checks, dependencies, and fresh branch coverage |
 | [Legacy engine deletion checkpoints](legacy-engine-deletion-gate.md) | Dated source, wheel, dependency, typing, and coverage observations |
 | [Phase 8 performance baseline](phase8-performance.md) | Historical measurements on the recorded machine and interpreter |
