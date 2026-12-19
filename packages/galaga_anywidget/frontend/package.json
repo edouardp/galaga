@@ -1,0 +1,15 @@
+{
+  "name": "galaga-anywidget-frontend",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "esbuild cga3d.js --bundle --format=esm --minify --legal-comments=linked --outfile=../galaga_anywidget/static/cga3d.js",
+    "test": "node --test test_*.js"
+  },
+  "dependencies": {
+    "three": "0.180.0"
+  },
+  "devDependencies": {
+    "esbuild": "0.25.10"
+  }
+}
