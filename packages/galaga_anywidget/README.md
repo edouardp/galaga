@@ -86,8 +86,8 @@ from galaga_anywidget import oblique2d
 
 algebra = Algebra(gram=[[1.0, 0.5], [0.5, 1.0]])
 e1, e2 = algebra.basis_vectors()
-plane = oblique2d(algebra, [2 * e1 + e2, (e1 ^ e2).named("area")])
-plane
+oblique_plot = oblique2d(algebra, [2 * e1 + e2, (e1 ^ e2).named("area")])
+oblique_plot
 ```
 
 Indefinite or degenerate metrics are rejected because they do not have this
@@ -297,6 +297,8 @@ For a plane reflection or sphere inversion, show one interpolated transition
 instead of repeatedly alternating between a point and its image:
 
 ```python
+plane = cga.up(0, 0, 0) ^ cga.up(1, 0, 0) ^ cga.up(0, 1, 0) ^ cga.infinity
+sphere = cga.up(1, 0, 0) ^ cga.up(0, 1, 0) ^ cga.up(-1, 0, 0) ^ cga.up(0, 0, 1)
 cga3d(cga, plane, field=True, animate="interpolate")
 cga3d(cga, sphere, field=True, animate="interpolate")
 ```
@@ -310,6 +312,8 @@ Compose two operators with the geometric product to inspect successive
 actions. The right factor acts first:
 
 ```python
+first_plane = plane
+second_plane = cga.up(0, 0, 1) ^ cga.up(1, 0, 1) ^ cga.up(0, 1, 1) ^ cga.infinity
 step = second_plane * first_plane
 cga3d(cga, step, field=True, animate=True)
 ```
